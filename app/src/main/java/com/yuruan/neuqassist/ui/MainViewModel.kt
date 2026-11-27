@@ -151,6 +151,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** 隐藏课程卡片教师姓名 */
     var hideCourseTeacher by mutableStateOf(settings.hideCourseTeacher)
         private set
+    /** 课表页音量键切换周次 */
+    var volumeKeyWeekSwitch by mutableStateOf(settings.volumeKeyWeekSwitch)
+        private set
+    /** 音量键方向反转（false: 音量+上一周 / true: 音量+下一周） */
+    var volumeKeyReverse by mutableStateOf(settings.volumeKeyReverse)
+        private set
     /** 冷启动默认栏目（仅影响下次冷启动，切换栏目不回写） */
     var defaultLaunchTab by mutableStateOf(settings.defaultLaunchTab)
         private set
@@ -1008,6 +1014,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         settings.hideCourseTeacher = v
     }
 
+    /** 课表页音量键切换周次开关 */
+    fun updateVolumeKeyWeekSwitch(v: Boolean) {
+        volumeKeyWeekSwitch = v
+        settings.volumeKeyWeekSwitch = v
+    }
+
+    /** 音量键切周方向反转（false: 音量+上一周 / true: 音量+下一周） */
+    fun updateVolumeKeyReverse(v: Boolean) {
+        volumeKeyReverse = v
+        settings.volumeKeyReverse = v
+    }
+
     /** 切换冷启动默认栏目（仅影响下次冷启动，不做页面跳转） */
     fun updateDefaultLaunchTab(v: Int) {
         defaultLaunchTab = Personalize.normalizeLaunchTab(v)
@@ -1071,6 +1089,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         scheduleRowHeight = Personalize.DEFAULT_ROW_HEIGHT
         autoHideWeekend = Personalize.DEFAULT_AUTO_HIDE_WEEKEND
         hideCourseTeacher = Personalize.DEFAULT_HIDE_TEACHER
+        volumeKeyWeekSwitch = Personalize.DEFAULT_VOLUME_KEY_WEEK_SWITCH
+        volumeKeyReverse = Personalize.DEFAULT_VOLUME_KEY_REVERSE
         defaultLaunchTab = Personalize.DEFAULT_LAUNCH_TAB
         bgEnabled = true
         bgImagePath = ""

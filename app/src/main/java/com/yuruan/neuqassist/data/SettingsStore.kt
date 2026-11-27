@@ -216,6 +216,14 @@ class SettingsStore(context: Context) {
         get() = getBoolean(Keys.KEY_HIDE_COURSE_TEACHER, Personalize.DEFAULT_HIDE_TEACHER)
         set(v) = putBoolean(Keys.KEY_HIDE_COURSE_TEACHER, v)
 
+    var volumeKeyWeekSwitch: Boolean
+        get() = getBoolean(Keys.KEY_VOLUME_KEY_WEEK_SWITCH, Personalize.DEFAULT_VOLUME_KEY_WEEK_SWITCH)
+        set(v) = putBoolean(Keys.KEY_VOLUME_KEY_WEEK_SWITCH, v)
+
+    var volumeKeyReverse: Boolean
+        get() = getBoolean(Keys.KEY_VOLUME_KEY_REVERSE, Personalize.DEFAULT_VOLUME_KEY_REVERSE)
+        set(v) = putBoolean(Keys.KEY_VOLUME_KEY_REVERSE, v)
+
     var defaultLaunchTab: Int
         get() = Personalize.normalizeLaunchTab(getIntCompat(Keys.KEY_DEFAULT_LAUNCH_TAB, Personalize.DEFAULT_LAUNCH_TAB))
         set(v) = putInt(Keys.KEY_DEFAULT_LAUNCH_TAB, v)

@@ -1,8 +1,13 @@
 package com.yuruan.neuqassist
 
+import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.AudioManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -32,12 +37,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -56,6 +63,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.yuruan.neuqassist.data.AppConfig
 import com.yuruan.neuqassist.data.DateUtil
+import com.yuruan.neuqassist.data.Personalize
 import com.yuruan.neuqassist.data.ScheduleViewUtil
 import com.yuruan.neuqassist.ui.MainViewModel
 import com.yuruan.neuqassist.ui.screens.ClassroomSettingsDialog
@@ -85,6 +93,9 @@ import java.util.Calendar
  */
 class MainActivity : ComponentActivity() {
 
+    private var volumeKeyScheduleHandler: ((Boolean) -> Boolean)? = null
+    private var consumedVolumeKeyCode: Int? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
@@ -106,14 +117,71 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = Color(0xFFF2F3F5)
                 ) {
-                    MainScreen(onExitApp = { finish() }, vm = vm)
+                    MainScreen(
+                        onExitApp = { finish() },
+                        vm = vm,
+                        onRegisterVolumeKeyHandler = { volumeKeyScheduleHandler = it }
+                    )
                 }
             }
         }
     }
 
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val code = event.keyCode
+        if (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN) {
+            when (event.action) {
+                KeyEvent.ACTION_DOWN -> {
+                    if (event.repeatCount == 0) {
+                        val isUp = code == KeyEvent.KEYCODE_VOLUME_UP
+                        if (!isAudioSystemBusy() && volumeKeyScheduleHandler?.invoke(isUp) == true) {
+                            consumedVolumeKeyCode = code
+                            return true
+                        }
+                    } else if (consumedVolumeKeyCode == code) {
+                        return true
+                    }
+                }
+                KeyEvent.ACTION_UP -> {
+                    if (consumedVolumeKeyCode == code) {
+                        consumedVolumeKeyCode = null
+                        return true
+                    }
+                }
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    /** 媒体播放、闹钟、铃声或通话期间放行音量键给系统调节音量 */
+    private fun isAudioSystemBusy(): Boolean {
+        val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
+        if (am.isMusicActive) return true
+        if (am.mode != AudioManager.MODE_NORMAL) return true
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            try {
+                for (cfg in am.activePlaybackConfigurations) {
+                    when (cfg.audioAttributes.usage) {
+                        AudioAttributes.USAGE_MEDIA,
+                        AudioAttributes.USAGE_GAME,
+                        AudioAttributes.USAGE_ALARM,
+                        AudioAttributes.USAGE_VOICE_COMMUNICATION,
+                        AudioAttributes.USAGE_VOICE_COMMUNICATION_SIGNALLING,
+                        AudioAttributes.USAGE_NOTIFICATION_RINGTONE,
+                        AudioAttributes.USAGE_ASSISTANT,
+                        AudioAttributes.USAGE_UNKNOWN -> return true
+                    }
+                }
+            } catch (_: Exception) {
+                // 个别 ROM 查询异常时退回 isMusicActive / mode 判定
+            }
+        }
+        return false
+    }
+
     override fun onDestroy() {
         super.onDestroy()
+        volumeKeyScheduleHandler = null
         com.yuruan.neuqassist.ui.WebFetchHelper.release()
     }
 }
@@ -128,7 +196,8 @@ private enum class Tab(val title: String) {
 @Composable
 fun MainScreen(
     onExitApp: () -> Unit,
-    vm: MainViewModel = viewModel()
+    vm: MainViewModel = viewModel(),
+    onRegisterVolumeKeyHandler: (((Boolean) -> Boolean)?) -> Unit = {}
 ) {
     // 底部栏目：冷启动首帧取「个性化设置 → 默认启动栏目」；进程内切栏不回写偏好。
     // rememberSaveable 保证旋转 / 进程重建时恢复用户当次所在栏目（存恢复态），
@@ -158,6 +227,37 @@ fun MainScreen(
     var previewCourse by remember { mutableStateOf<com.yuruan.neuqassist.data.CourseItem?>(null) }
     var pendingEmptyImport by remember { mutableStateOf<com.yuruan.neuqassist.data.CourseFileImport?>(null) }
     var toastMsg by remember { mutableStateOf("") }
+
+    val onScheduleTab = currentTab == Tab.SCHEDULE
+    val hasScheduleOverlay = !vm.privacyAgreed ||
+        showWebLogin || webViewUrl != null || showCalendarPdf ||
+        showClassroomSettings || showAdjustPanel || showImport ||
+        showTimeSlots || showTermStart || showCourses || showFaq ||
+        showPreview || pendingEmptyImport != null
+    val latestOnScheduleTab by rememberUpdatedState(onScheduleTab)
+    val latestHasScheduleOverlay by rememberUpdatedState(hasScheduleOverlay)
+    val latestVolumeKeyEnabled by rememberUpdatedState(vm.volumeKeyWeekSwitch)
+    val latestVolumeKeyReverse by rememberUpdatedState(vm.volumeKeyReverse)
+    DisposableEffect(vm) {
+        onRegisterVolumeKeyHandler { isVolumeUp ->
+            val intercept = Personalize.shouldInterceptVolumeKey(
+                enabled = latestVolumeKeyEnabled,
+                onScheduleTab = latestOnScheduleTab,
+                hasModalOverlay = latestHasScheduleOverlay,
+                audioBusy = false
+            )
+            if (!intercept) {
+                false
+            } else {
+                val delta = Personalize.resolveVolumeKeyWeekDelta(isVolumeUp, latestVolumeKeyReverse)
+                if (vm.switchWeek(delta)) vm.hapticTick()
+                true
+            }
+        }
+        onDispose {
+            onRegisterVolumeKeyHandler(null)
+        }
+    }
 
     // 课程编辑表单状态（课程管理面板与「课程预览 → 编辑」共用，故提升到本层作用域）
     var courseEditMode by remember { mutableStateOf("") }   // ''=列表 'add'=添加 'edit'=编辑

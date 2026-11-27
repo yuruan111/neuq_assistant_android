@@ -115,6 +115,23 @@ object Personalize {
     const val DEFAULT_AUTO_HIDE_WEEKEND = true
     const val DEFAULT_HIDE_TEACHER = false
 
+    // ===== 课表显示：音量键切换周次 =====
+
+    const val DEFAULT_VOLUME_KEY_WEEK_SWITCH = false
+    const val DEFAULT_VOLUME_KEY_REVERSE = false
+
+    /** 根据音量键方向与反转设置计算周次增量（-1=上一周, +1=下一周） */
+    fun resolveVolumeKeyWeekDelta(isVolumeUp: Boolean, reverseDirection: Boolean): Int =
+        if (isVolumeUp) (if (reverseDirection) 1 else -1) else (if (reverseDirection) -1 else 1)
+
+    /** 仅在开启开关、位于课表页、无弹窗遮挡且无活跃音频/通话时拦截音量键 */
+    fun shouldInterceptVolumeKey(
+        enabled: Boolean,
+        onScheduleTab: Boolean,
+        hasModalOverlay: Boolean,
+        audioBusy: Boolean
+    ): Boolean = enabled && onScheduleTab && !hasModalOverlay && !audioBusy
+
     // ===== 使用习惯：默认启动页 =====
 
     /** 启动页选项（index 与 MainActivity 的 Tab 顺序严格对应） */
@@ -162,6 +179,8 @@ object Personalize {
         store.scheduleRowHeight = DEFAULT_ROW_HEIGHT
         store.autoHideWeekend = DEFAULT_AUTO_HIDE_WEEKEND
         store.hideCourseTeacher = DEFAULT_HIDE_TEACHER
+        store.volumeKeyWeekSwitch = DEFAULT_VOLUME_KEY_WEEK_SWITCH
+        store.volumeKeyReverse = DEFAULT_VOLUME_KEY_REVERSE
         store.defaultLaunchTab = DEFAULT_LAUNCH_TAB
         store.bgEnabled = true
         store.bgImagePath = ""

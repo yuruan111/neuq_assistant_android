@@ -7,6 +7,8 @@ import com.yuruan.neuqassist.ui.screens.formatCompactPlace
 import com.yuruan.neuqassist.ui.screens.resolveVisibleDayCount
 import java.util.Calendar
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ScheduleDisplayOptionsTest {
@@ -98,5 +100,57 @@ class ScheduleDisplayOptionsTest {
             ScheduleViewUtil.weekDateLabels(termStart, 2)
         )
         assertEquals("9月", ScheduleViewUtil.monthLabel(termStart, 2))
+    }
+
+    @Test
+    fun mapsVolumeKeyWeekDeltaForBothDirections() {
+        assertEquals(-1, Personalize.resolveVolumeKeyWeekDelta(isVolumeUp = true, reverseDirection = false))
+        assertEquals(1, Personalize.resolveVolumeKeyWeekDelta(isVolumeUp = false, reverseDirection = false))
+        assertEquals(1, Personalize.resolveVolumeKeyWeekDelta(isVolumeUp = true, reverseDirection = true))
+        assertEquals(-1, Personalize.resolveVolumeKeyWeekDelta(isVolumeUp = false, reverseDirection = true))
+    }
+
+    @Test
+    fun interceptsVolumeKeyOnlyWhenScheduleActiveAndAudioIdle() {
+        assertTrue(
+            Personalize.shouldInterceptVolumeKey(
+                enabled = true,
+                onScheduleTab = true,
+                hasModalOverlay = false,
+                audioBusy = false
+            )
+        )
+        assertFalse(
+            Personalize.shouldInterceptVolumeKey(
+                enabled = false,
+                onScheduleTab = true,
+                hasModalOverlay = false,
+                audioBusy = false
+            )
+        )
+        assertFalse(
+            Personalize.shouldInterceptVolumeKey(
+                enabled = true,
+                onScheduleTab = false,
+                hasModalOverlay = false,
+                audioBusy = false
+            )
+        )
+        assertFalse(
+            Personalize.shouldInterceptVolumeKey(
+                enabled = true,
+                onScheduleTab = true,
+                hasModalOverlay = true,
+                audioBusy = false
+            )
+        )
+        assertFalse(
+            Personalize.shouldInterceptVolumeKey(
+                enabled = true,
+                onScheduleTab = true,
+                hasModalOverlay = false,
+                audioBusy = true
+            )
+        )
     }
 }

@@ -758,6 +758,58 @@ private fun PersonalizeDialog(
                     )
                 }
 
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("音量键切换周次", fontSize = 14.sp, color = TextPrimary)
+                        Text(
+                            text = "仅课表页且无音频播放/通话时生效，避免影响调音量",
+                            fontSize = 11.sp,
+                            color = TextTertiary
+                        )
+                    }
+                    Switch(
+                        checked = vm.volumeKeyWeekSwitch,
+                        onCheckedChange = { vm.updateVolumeKeyWeekSwitch(it) },
+                        colors = SwitchDefaults.colors(checkedTrackColor = primary)
+                    )
+                }
+
+                if (vm.volumeKeyWeekSwitch) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val upPrevSelected = !vm.volumeKeyReverse
+                        Text(
+                            text = "音量+ 上一周",
+                            fontSize = 13.sp,
+                            color = if (upPrevSelected) Color.White else TextPrimary,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(32.dp)
+                                .background(
+                                    if (upPrevSelected) primary else SurfaceLight,
+                                    RoundedCornerShape(16.dp)
+                                )
+                                .clickable { vm.updateVolumeKeyReverse(false) }
+                                .wrapContentHeight(Alignment.CenterVertically)
+                        )
+                        Text(
+                            text = "音量+ 下一周",
+                            fontSize = 13.sp,
+                            color = if (!upPrevSelected) Color.White else TextPrimary,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(32.dp)
+                                .background(
+                                    if (!upPrevSelected) primary else SurfaceLight,
+                                    RoundedCornerShape(16.dp)
+                                )
+                                .clickable { vm.updateVolumeKeyReverse(true) }
+                                .wrapContentHeight(Alignment.CenterVertically)
+                        )
+                    }
+                }
+
                 GroupDivider()
 
                 // ===== 使用习惯 =====
@@ -834,7 +886,7 @@ private fun PersonalizeDialog(
             title = { Text("恢复默认个性化设置？") },
             text = {
                 Text(
-                    "将重置：主题配色、课表显示（字号 / 行高 / 圆角 / 周末折叠 / 教师显示 / 网格线）、默认启动页，" +
+                    "将重置：主题配色、课表显示（字号 / 行高 / 圆角 / 周末折叠 / 教师显示 / 音量键切周 / 网格线）、默认启动页，" +
                         "以及背景设置（自定义背景会被清除）。\n\n" +
                         "账号密码、登录会话、课程数据、学期起点、缓存与隐私同意状态不受影响。"
                 )

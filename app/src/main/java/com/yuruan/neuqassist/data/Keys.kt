@@ -59,6 +59,10 @@ object Keys {
     const val KEY_AUTO_HIDE_WEEKEND = "scheduleAutoHideWeekend"
     /** 隐藏课程卡片教师姓名 */
     const val KEY_HIDE_COURSE_TEACHER = "scheduleHideTeacher"
+    /** 课表页音量键切换周次 */
+    const val KEY_VOLUME_KEY_WEEK_SWITCH = "scheduleVolumeKeySwitch"
+    /** 音量键方向反转（false: 音量+上一周 / true: 音量+下一周） */
+    const val KEY_VOLUME_KEY_REVERSE = "scheduleVolumeKeyReverse"
     /** 冷启动默认栏目：0=课表查询 1=空教室 2=小秦帮 */
     const val KEY_DEFAULT_LAUNCH_TAB = "defaultLaunchTab"
 
