@@ -45,6 +45,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yuruan.neuqassist.R
@@ -92,6 +93,7 @@ fun XiaoQinScreen(
     onLogout: () -> Unit,
     /** 打开校历 PDF 查看页（由宿主切换全屏路由） */
     onOpenCalendar: () -> Unit = {},
+    bottomAvoidPadding: Dp = 0.dp,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -251,7 +253,7 @@ fun XiaoQinScreen(
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(8.dp + bottomAvoidPadding))
         }
     }
 

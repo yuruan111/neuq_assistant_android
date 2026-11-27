@@ -124,6 +124,7 @@ fun CourseGridView(
     hideTeacher: Boolean = Personalize.DEFAULT_HIDE_TEACHER,
     teacherOnlyMode: Boolean = false,
     bottomHintText: String = "",
+    bottomAvoidPadding: Dp = 0.dp,
     availableHeight: Dp = 480.dp
 ) {
     val slotCount = if (timeSlots.isEmpty()) 12 else timeSlots.size
@@ -327,6 +328,9 @@ fun CourseGridView(
                         color = TextTertiary,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )
+                }
+                if (bottomAvoidPadding > 0.dp) {
+                    Spacer(modifier = Modifier.height(bottomAvoidPadding))
                 }
             }
         }

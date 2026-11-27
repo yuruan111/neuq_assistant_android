@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yuruan.neuqassist.data.AppConfig
@@ -89,6 +90,7 @@ fun EmptyClassroomScreen(
     onBulkUpdate: () -> Unit,
     onOpenSettings: () -> Unit,
     onRoomClick: (ProcessedClassroomData) -> Unit = {},
+    bottomAvoidPadding: Dp = 0.dp,
     modifier: Modifier = Modifier
 ) {
     // 根布局透明：全局背景（自定义/内置图 + 保护层）由 MainActivity 统一渲染后透出
@@ -308,7 +310,7 @@ fun EmptyClassroomScreen(
             HelpText(
                 text = "数据来自教务系统实时查询，仅供参考；因节假日调休教务系统未更新时，" +
                     "查询结果可能不正常。请以教务系统实际查询结果为准。",
-                modifier = Modifier.padding(top = 8.dp, bottom = 24.dp)
+                modifier = Modifier.padding(top = 8.dp, bottom = 24.dp + bottomAvoidPadding)
             )
         }
     }

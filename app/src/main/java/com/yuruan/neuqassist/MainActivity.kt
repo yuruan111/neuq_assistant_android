@@ -13,26 +13,37 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -49,6 +60,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -65,7 +80,14 @@ import com.yuruan.neuqassist.data.AppConfig
 import com.yuruan.neuqassist.data.DateUtil
 import com.yuruan.neuqassist.data.Personalize
 import com.yuruan.neuqassist.data.ScheduleViewUtil
+import com.yuruan.neuqassist.ui.LiquidGlassBackdrop
+import com.yuruan.neuqassist.ui.LiquidGlassSurface
 import com.yuruan.neuqassist.ui.MainViewModel
+import com.yuruan.neuqassist.ui.blurWallpaperBitmap
+import com.yuruan.neuqassist.ui.glassPressBounce
+import com.yuruan.neuqassist.ui.recordBackdrop
+import com.yuruan.neuqassist.ui.recordCompositeBackdrop
+import com.yuruan.neuqassist.ui.rememberLiquidGlassBackdrop
 import com.yuruan.neuqassist.ui.screens.ClassroomSettingsDialog
 import com.yuruan.neuqassist.ui.screens.ConsentDialog
 import com.yuruan.neuqassist.ui.screens.CoursePreviewSheet
@@ -80,6 +102,9 @@ import com.yuruan.neuqassist.ui.screens.WebLoginPage
 import com.yuruan.neuqassist.ui.screens.XiaoQinScreen
 import com.yuruan.neuqassist.ui.screens.weeksText
 import com.yuruan.neuqassist.ui.theme.NEUQTheme
+import com.yuruan.neuqassist.ui.theme.ScheduleOverlayBottom
+import com.yuruan.neuqassist.ui.theme.ScheduleOverlayTop
+import com.yuruan.neuqassist.ui.theme.ScheduleTextSecondary
 import com.yuruan.neuqassist.ui.theme.TextPrimary
 import java.util.Calendar
 
@@ -187,10 +212,10 @@ class MainActivity : ComponentActivity() {
 }
 
 /** 底部 Tab 定义 */
-private enum class Tab(val title: String) {
-    SCHEDULE("课表查询"),
-    CLASSROOM("空教室"),
-    XIAOQIN("小秦帮")
+private enum class Tab(val title: String, val iconRes: Int) {
+    SCHEDULE("课表", com.yuruan.neuqassist.R.drawable.ic_tab_schedule),
+    CLASSROOM("空教室", com.yuruan.neuqassist.R.drawable.ic_tab_classroom),
+    XIAOQIN("小秦帮", com.yuruan.neuqassist.R.drawable.ic_tab_xiaoqin)
 }
 
 @Composable
@@ -392,118 +417,152 @@ fun MainScreen(
         }
     }
 
+    val liveGlassEnabled = Build.VERSION.SDK_INT >= 31
+    val wallpaperBackdrop = rememberLiquidGlassBackdrop()
+    val contentBackdrop = rememberLiquidGlassBackdrop()
+    LaunchedEffect(vm.bgEnabled, vm.bgDim, vm.bgImagePath, vm.bgVersion) {
+        wallpaperBackdrop.version++
+        contentBackdrop.version++
+    }
+    LaunchedEffect(currentTab) {
+        contentBackdrop.version++
+    }
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val dockBottomAvoidDp = 84.dp + navBarBottom
+
     Box(modifier = Modifier.fillMaxSize()) {
-        // 全局背景层（最底）：自定义图 / 内置图 + 浅色渐变保护层，
-        // 各页根布局改为透明后由此透出（对应 hap Backdrop + 各页保护层）
-        AppBackdrop(
-            bgEnabled = vm.bgEnabled,
-            bgImagePath = vm.bgImagePath,
-            bgDim = vm.bgDim,
-            bgVersion = vm.bgVersion
-        )
-        Column(modifier = Modifier.fillMaxSize()) {
-            // 内容区
-            // ⚠️ 顶部安全区避让：enableEdgeToEdge() 后内容会画到状态栏/挖孔下面，
-            // 必须由这里补顶部 inset，否则页面标题会被状态栏压住。
-            // 用 safeDrawing（= 状态栏 ∪ 挖孔 的较大者），对应 HarmonyOS 端
-            // Index/ScheduleView/XiaoQinView 里 safeTop 的语义。
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
-            ) {
-                when (currentTab) {
-                    Tab.SCHEDULE -> ScheduleScreen(
-                        currentWeek = vm.currentWeek,
-                        realWeek = vm.realWeek,
-                        headDateText = headDateText(),
-                        termStartDateKey = vm.settings.termStartDate,
-                        termStartDate = vm.termStartDate,
-                        timeSlots = vm.timeSlots,
-                        courses = vm.scheduleCourses,
-                        todayDayIndex = currentWeekdayIndex(),
-                        holidayVersion = vm.holidayVersion,
-                        weekHolidayFlags = { week -> vm.holidayFlagsForWeek(week) },
-                        lineWeightSolid = vm.lineWeightSolid,
-                        fontScaleKey = vm.scheduleFontScale,
-                        cardRadiusDp = vm.scheduleCardRadius,
-                        rowHeightKey = vm.scheduleRowHeight,
-                        autoHideWeekend = vm.autoHideWeekend,
-                        hideTeacher = vm.hideCourseTeacher,
-                        onSwitchWeek = { delta ->
-                            if (vm.switchWeek(delta)) vm.hapticTick()
-                        },
-                        onSelectWeek = { week ->
-                            if (vm.selectWeek(week)) vm.hapticTick()
-                        },
-                        onOpenAdjust = { showAdjustPanel = true },
-                        onCourseClick = {
-                            previewCourse = it
-                            showPreview = true
-                        },
-                        onQuickJumpEmpty = {
-                            if (vm.currentWeek != vm.realWeek) {
-                                vm.hapticTick()
-                                vm.jumpToRealWeek()
-                            }
-                        }
-                    )
-
-                    Tab.CLASSROOM -> EmptyClassroomScreen(
-                        cloudSource = vm.cloudSource,
-                        onCloudSourceChange = { vm.updateCloudSource(it) },
-                        sessionReady = vm.sessionCookies.isNotEmpty() &&
-                            ((vm.sessionMode == "webvpn") == vm.useWebvpn),
-                        onGoLogin = {
-                            webLoginMode = if (vm.sessionMode == "eams") "eams" else "webvpn"
-                            showWebLogin = true
-                        },
-                        dayOffset = vm.dayOffset,
-                        onDayChange = { vm.setDay(it) },
-                        slotIndex = vm.slotIndex,
-                        onSlotChange = { vm.setSlot(it) },
-                        loading = vm.loading,
-                        progressText = vm.progressText,
-                        errorMsg = vm.errorMsg,
-                        result = vm.result,
-                        cacheInfoText = vm.cacheInfoText,
-                        sourceText = vm.sourceText,
-                        warningText = vm.warningText,
-                        bulkBusy = vm.bulkBusy,
-                        cooldownLeft = vm.cooldownLeft,
-                        onCancelCooldown = { vm.cancelCooldown() },
-                        onQuery = { vm.doQuery() },
-                        onBulkUpdate = { vm.updateRecentAll() },
-                        onOpenSettings = { showClassroomSettings = true },
-                        onRoomClick = { room ->
-                            toastMsg = if (room.equipmentConfig.isEmpty()) {
-                                room.name
-                            } else {
-                                "${room.name} · ${room.equipmentConfig}"
-                            }
-                        }
-                    )
-
-                    Tab.XIAOQIN -> XiaoQinScreen(
-                        sessionModeLabel = vm.sessionModeLabel,
-                        vm = vm,
-                        onWebLogin = {
-                            webLoginMode = if (vm.sessionMode == "eams") "eams" else "webvpn"
-                            showWebLogin = true
-                        },
-                        onLogout = { vm.logout() },
-                        onOpenCalendar = { showCalendarPdf = true }
-                    )
+        // 1. 底层背景层（录进 wallpaperBackdrop，供课表顶栏胶囊采样，严禁自采样）
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .recordBackdrop(
+                    backdrop = wallpaperBackdrop,
+                    enabled = liveGlassEnabled,
+                    renderDirectly = true
+                )
+        ) {
+            AppBackdrop(
+                bgEnabled = vm.bgEnabled,
+                bgImagePath = vm.bgImagePath,
+                bgDim = vm.bgDim,
+                bgVersion = vm.bgVersion,
+                onBackdropUpdated = {
+                    wallpaperBackdrop.version++
+                    contentBackdrop.version++
                 }
-            }
-
-            // 底部导航
-            BottomNavBar(
-                current = currentTab,
-                onSelect = { currentTabIndex = it.ordinal }
             )
         }
+
+        // 2. 主页面内容区（全屏铺开，内容可流到悬浮底栏下方产生真实折射；合并录进 contentBackdrop）
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .recordCompositeBackdrop(
+                    wallpaperBackdrop = wallpaperBackdrop,
+                    contentBackdrop = contentBackdrop,
+                    enabled = liveGlassEnabled
+                )
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+        ) {
+            when (currentTab) {
+                Tab.SCHEDULE -> ScheduleScreen(
+                    currentWeek = vm.currentWeek,
+                    realWeek = vm.realWeek,
+                    headDateText = headDateText(),
+                    termStartDateKey = vm.settings.termStartDate,
+                    termStartDate = vm.termStartDate,
+                    timeSlots = vm.timeSlots,
+                    courses = vm.scheduleCourses,
+                    todayDayIndex = currentWeekdayIndex(),
+                    holidayVersion = vm.holidayVersion,
+                    weekHolidayFlags = { week -> vm.holidayFlagsForWeek(week) },
+                    lineWeightSolid = vm.lineWeightSolid,
+                    fontScaleKey = vm.scheduleFontScale,
+                    cardRadiusDp = vm.scheduleCardRadius,
+                    rowHeightKey = vm.scheduleRowHeight,
+                    autoHideWeekend = vm.autoHideWeekend,
+                    hideTeacher = vm.hideCourseTeacher,
+                    onSwitchWeek = { delta ->
+                        if (vm.switchWeek(delta)) vm.hapticTick()
+                    },
+                    onSelectWeek = { week ->
+                        if (vm.selectWeek(week)) vm.hapticTick()
+                    },
+                    onOpenAdjust = { showAdjustPanel = true },
+                    onCourseClick = {
+                        previewCourse = it
+                        showPreview = true
+                    },
+                    onQuickJumpEmpty = {
+                        if (vm.currentWeek != vm.realWeek) {
+                            vm.hapticTick()
+                            vm.jumpToRealWeek()
+                        }
+                    },
+                    wallpaperBackdrop = if (liveGlassEnabled) wallpaperBackdrop else null,
+                    bottomAvoidPadding = dockBottomAvoidDp
+                )
+
+                Tab.CLASSROOM -> EmptyClassroomScreen(
+                    cloudSource = vm.cloudSource,
+                    onCloudSourceChange = { vm.updateCloudSource(it) },
+                    sessionReady = vm.sessionCookies.isNotEmpty() &&
+                        ((vm.sessionMode == "webvpn") == vm.useWebvpn),
+                    onGoLogin = {
+                        webLoginMode = if (vm.sessionMode == "eams") "eams" else "webvpn"
+                        showWebLogin = true
+                    },
+                    dayOffset = vm.dayOffset,
+                    onDayChange = { vm.setDay(it) },
+                    slotIndex = vm.slotIndex,
+                    onSlotChange = { vm.setSlot(it) },
+                    loading = vm.loading,
+                    progressText = vm.progressText,
+                    errorMsg = vm.errorMsg,
+                    result = vm.result,
+                    cacheInfoText = vm.cacheInfoText,
+                    sourceText = vm.sourceText,
+                    warningText = vm.warningText,
+                    bulkBusy = vm.bulkBusy,
+                    cooldownLeft = vm.cooldownLeft,
+                    onCancelCooldown = { vm.cancelCooldown() },
+                    onQuery = { vm.doQuery() },
+                    onBulkUpdate = { vm.updateRecentAll() },
+                    onOpenSettings = { showClassroomSettings = true },
+                    onRoomClick = { room ->
+                        toastMsg = if (room.equipmentConfig.isEmpty()) {
+                            room.name
+                        } else {
+                            "${room.name} · ${room.equipmentConfig}"
+                        }
+                    },
+                    bottomAvoidPadding = dockBottomAvoidDp
+                )
+
+                Tab.XIAOQIN -> XiaoQinScreen(
+                    sessionModeLabel = vm.sessionModeLabel,
+                    vm = vm,
+                    onWebLogin = {
+                        webLoginMode = if (vm.sessionMode == "eams") "eams" else "webvpn"
+                        showWebLogin = true
+                    },
+                    onLogout = { vm.logout() },
+                    onOpenCalendar = { showCalendarPdf = true },
+                    bottomAvoidPadding = dockBottomAvoidDp
+                )
+            }
+        }
+
+        // 3. 悬浮液态玻璃底栏（作为上层独立兄弟节点读取 contentBackdrop，不参与图层录制）
+        LiquidGlassBottomNavBar(
+            current = currentTab,
+            backdrop = if (liveGlassEnabled) contentBackdrop else null,
+            onSelect = { currentTabIndex = it.ordinal },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 12.dp)
+        )
 
         // ===== 各对话框 =====
         if (showClassroomSettings) {
@@ -826,7 +885,7 @@ fun MainScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .navigationBarsPadding()
-                    .padding(bottom = 80.dp),
+                    .padding(bottom = 92.dp),
                 contentAlignment = Alignment.BottomCenter
             ) {
                 Surface(color = Color(0xCC000000), shape = RoundedCornerShape(8.dp)) {
@@ -923,51 +982,116 @@ private fun AppBackdrop(
     bgEnabled: Boolean,
     bgImagePath: String,
     bgDim: Float,
-    bgVersion: Long = 0L
+    bgVersion: Long = 0L,
+    onBackdropUpdated: () -> Unit = {}
 ) {
-    // 自定义图按需取样解码（大图降采样防 OOM）；路径或版本号变更 / 文件失效时重新解码
+    val context = LocalContext.current
+    // 自定义图按需取样解码；API 24-30 在 IO 线程生成降采样 BoxBlur 壁纸，API 31+ 用原生 Modifier.blur
     var customImage by remember(bgImagePath, bgVersion) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(bgImagePath, bgVersion) {
-        if (bgImagePath.isEmpty()) {
+    var lowApiBlurredImage by remember(bgEnabled, bgImagePath, bgVersion) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(bgEnabled, bgImagePath, bgVersion) {
+        if (!bgEnabled) {
             customImage = null
+            lowApiBlurredImage = null
+            onBackdropUpdated()
             return@LaunchedEffect
         }
-        val decoded = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            decodeSampledBitmap(java.io.File(bgImagePath))
+        val decoded = if (bgImagePath.isEmpty()) {
+            null
+        } else {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                decodeSampledBitmap(java.io.File(bgImagePath))
+            }
         }
         customImage = decoded?.asImageBitmap()
+        if (Build.VERSION.SDK_INT < 31) {
+            lowApiBlurredImage = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val src = decoded ?: runCatching {
+                    android.graphics.BitmapFactory.decodeResource(
+                        context.resources,
+                        com.yuruan.neuqassist.R.drawable.bg_scene
+                    )
+                }.getOrNull()
+                val blurred = blurWallpaperBitmap(src)
+                if (decoded == null && src != null && src !== blurred && !src.isRecycled) {
+                    src.recycle()
+                }
+                blurred?.asImageBitmap()
+            }
+        } else {
+            lowApiBlurredImage = null
+        }
+        onBackdropUpdated()
     }
 
     if (bgEnabled) {
-        val img = customImage
-        if (img != null) {
-            Image(
-                bitmap = img,
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop
-            )
+        if (Build.VERSION.SDK_INT >= 31) {
+            val blurModifier = Modifier
+                .fillMaxSize()
+                .scale(1.08f)
+                .blur(26.dp, BlurredEdgeTreatment.Unbounded)
+            val img = customImage
+            if (img != null) {
+                Image(
+                    bitmap = img,
+                    contentDescription = null,
+                    modifier = blurModifier,
+                    contentScale = ContentScale.Crop
+                )
+            } else {
+                Image(
+                    painter = painterResource(com.yuruan.neuqassist.R.drawable.bg_scene),
+                    contentDescription = null,
+                    modifier = blurModifier,
+                    contentScale = ContentScale.Crop
+                )
+            }
         } else {
-            // 无自定义图 / 自定义失效（解码为空）→ 内置默认背景兜底
-            Image(
-                painter = painterResource(com.yuruan.neuqassist.R.drawable.bg_scene),
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop
-            )
+            val blurred = lowApiBlurredImage
+            val img = customImage
+            when {
+                blurred != null -> Image(
+                    bitmap = blurred,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop
+                )
+                img != null -> Image(
+                    bitmap = img,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop
+                )
+                else -> Image(
+                    painter = painterResource(com.yuruan.neuqassist.R.drawable.bg_scene),
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop
+                )
+            }
         }
     }
 
-    // 内容保护层：透明度由「个性化设置 → 背景强度」控制（关闭背景时完全不透明）
-    val layerAlpha = if (bgEnabled) bgDim.coerceIn(0.6f, 1f) else 1f
+    // 上淡下浓白色渐变保护层：bgDim 越大保护层越实，关闭背景时完全不透明
+    val layerAlphaTop: Float
+    val layerAlphaBottom: Float
+    if (!bgEnabled) {
+        layerAlphaTop = 1f
+        layerAlphaBottom = 1f
+    } else {
+        val d = bgDim.coerceIn(0.6f, 1f)
+        val t = ((d - 0.6f) / 0.4f).coerceIn(0f, 1f)
+        layerAlphaTop = 0.32f + 0.68f * t * t
+        layerAlphaBottom = 0.60f + 0.40f * t
+    }
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
                     listOf(
-                        Color(0xFFF2F3F5).copy(alpha = layerAlpha),
-                        Color(0xFFE9EBF8).copy(alpha = layerAlpha)
+                        ScheduleOverlayTop.copy(alpha = layerAlphaTop),
+                        ScheduleOverlayBottom.copy(alpha = layerAlphaBottom)
                     )
                 )
             )
@@ -998,47 +1122,95 @@ private fun decodeSampledBitmap(file: java.io.File): android.graphics.Bitmap? {
     }
 }
 
-/** 底部导航栏（对应原端 Tabs barPosition.End） */
+/** 悬浮液态玻璃底栏（带弹性水滴滑块与按压微弹） */
 @Composable
-private fun BottomNavBar(current: Tab, onSelect: (Tab) -> Unit) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = Color(0xE6FFFFFF),
-        shadowElevation = 4.dp
+private fun LiquidGlassBottomNavBar(
+    current: Tab,
+    backdrop: LiquidGlassBackdrop?,
+    onSelect: (Tab) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val primary = MaterialTheme.colorScheme.primary
+    val pillShape = RoundedCornerShape(30.dp)
+    LiquidGlassSurface(
+        backdrop = backdrop,
+        shape = pillShape,
+        cornerRadius = 30.dp,
+        blurRadius = 16.dp,
+        tint = Color.White.copy(alpha = 0.30f),
+        refractionStrength = 14.dp,
+        shadowElevation = 12.dp,
+        modifier = modifier
+            .width(304.dp)
+            .height(60.dp)
     ) {
-        Row(
+        BoxWithConstraints(
             modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .height(56.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .fillMaxSize()
+                .padding(5.dp)
         ) {
-            Tab.entries.forEach { tab ->
-                val selected = current == tab
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxSize()
-                        .clickable { onSelect(tab) },
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = tab.title,
-                        fontSize = if (selected) 15.sp else 13.sp,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                        // 选中态强调色跟随主题预设（个性化设置实时联动）
-                        color = if (selected) MaterialTheme.colorScheme.primary else Color(0x99182431)
+            val slotWidth = maxWidth / Tab.entries.size
+            val indicatorOffset by animateDpAsState(
+                targetValue = slotWidth * current.ordinal,
+                animationSpec = spring(dampingRatio = 0.62f, stiffness = 380f),
+                label = "dockWaterDrop"
+            )
+            // 水滴选中态滑块
+            Box(
+                modifier = Modifier
+                    .offset(x = indicatorOffset)
+                    .width(slotWidth)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(25.dp))
+                    .background(primary.copy(alpha = 0.14f))
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color.White.copy(alpha = 0.36f),
+                            0.55f to Color.Transparent
+                        )
                     )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    // 选中态指示条：宽度随选中状态变化（0 → 20%）
-                    val fraction = if (selected) 0.2f else 0f
-                    Box(
+                    .border(
+                        width = 0.8.dp,
+                        brush = Brush.verticalGradient(
+                            0f to Color.White.copy(alpha = 0.72f),
+                            1f to primary.copy(alpha = 0.16f)
+                        ),
+                        shape = RoundedCornerShape(25.dp)
+                    )
+            )
+
+            Row(modifier = Modifier.fillMaxSize()) {
+                Tab.entries.forEach { tab ->
+                    val selected = current == tab
+                    val interactionSource = remember { MutableInteractionSource() }
+                    Column(
                         modifier = Modifier
-                            .height(3.dp)
-                            .fillMaxWidth(fraction)
-                            .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(2.dp))
-                    )
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .glassPressBounce(interactionSource, pressedScale = 0.94f)
+                            .clickable(
+                                interactionSource = interactionSource,
+                                indication = null
+                            ) { onSelect(tab) },
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Icon(
+                            painter = painterResource(tab.iconRes),
+                            contentDescription = tab.title,
+                            tint = if (selected) primary else ScheduleTextSecondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = tab.title,
+                            fontSize = 11.sp,
+                            fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                            color = if (selected) primary else ScheduleTextSecondary,
+                            maxLines = 1,
+                            lineHeight = 12.sp
+                        )
+                    }
                 }
             }
         }

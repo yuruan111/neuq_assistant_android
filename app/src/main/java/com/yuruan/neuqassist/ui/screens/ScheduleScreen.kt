@@ -48,6 +48,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yuruan.neuqassist.data.CourseItem
@@ -55,6 +56,7 @@ import com.yuruan.neuqassist.data.ScheduleViewUtil
 import com.yuruan.neuqassist.data.TimeSlot
 import com.yuruan.neuqassist.data.WeekHolidayFlags
 import com.yuruan.neuqassist.data.filterCoursesByWeek
+import com.yuruan.neuqassist.ui.LiquidGlassBackdrop
 import com.yuruan.neuqassist.ui.theme.CoursePalette
 import com.yuruan.neuqassist.ui.theme.Dimens
 import com.yuruan.neuqassist.ui.theme.SurfaceGrey
@@ -104,6 +106,8 @@ fun ScheduleScreen(
     onOpenAdjust: () -> Unit,
     onCourseClick: (CourseItem) -> Unit,
     onQuickJumpEmpty: () -> Unit,
+    wallpaperBackdrop: LiquidGlassBackdrop? = null,
+    bottomAvoidPadding: Dp = 0.dp,
     modifier: Modifier = Modifier
 ) {
     var teacherOnlyMode by remember { mutableStateOf(false) }
@@ -276,6 +280,7 @@ fun ScheduleScreen(
                     hideTeacher = hideTeacher,
                     teacherOnlyMode = teacherOnlyMode,
                     bottomHintText = hintText,
+                    bottomAvoidPadding = bottomAvoidPadding,
                     onCourseClick = onCourseClick,
                     onBlankDoubleTap = {
                         if (pageWeek != realWeek) jumpBackToRealWeek()
