@@ -1221,7 +1221,12 @@ private fun LiquidGlassBottomNavBar(
 
 private fun headDateText(): String {
     val now = Calendar.getInstance()
-    return "${now.get(Calendar.YEAR)}/${now.get(Calendar.MONTH) + 1}/${now.get(Calendar.DAY_OF_MONTH)}"
+    val month = now.get(Calendar.MONTH) + 1
+    val day = now.get(Calendar.DAY_OF_MONTH)
+    val weekdayChar = listOf("日", "一", "二", "三", "四", "五", "六")[
+        (now.get(Calendar.DAY_OF_WEEK) - 1).coerceIn(0, 6)
+    ]
+    return "${month}月${day}日 周$weekdayChar"
 }
 
 private fun currentWeekdayIndex(): Int {

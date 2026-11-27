@@ -1,5 +1,6 @@
 package com.yuruan.neuqassist.ui.screens
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,6 +31,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -43,11 +46,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -57,8 +67,18 @@ import com.yuruan.neuqassist.data.TimeSlot
 import com.yuruan.neuqassist.data.WeekHolidayFlags
 import com.yuruan.neuqassist.data.filterCoursesByWeek
 import com.yuruan.neuqassist.ui.LiquidGlassBackdrop
+import com.yuruan.neuqassist.ui.LiquidGlassSurface
+import com.yuruan.neuqassist.ui.glassPressBounce
 import com.yuruan.neuqassist.ui.theme.CoursePalette
 import com.yuruan.neuqassist.ui.theme.Dimens
+import com.yuruan.neuqassist.ui.theme.GlassBorderBottomRight
+import com.yuruan.neuqassist.ui.theme.GlassBorderMid
+import com.yuruan.neuqassist.ui.theme.GlassBorderTopLeft
+import com.yuruan.neuqassist.ui.theme.SchedulePanelBg
+import com.yuruan.neuqassist.ui.theme.SchedulePanelShadow
+import com.yuruan.neuqassist.ui.theme.ScheduleTextPrimary
+import com.yuruan.neuqassist.ui.theme.ScheduleTextSecondary
+import com.yuruan.neuqassist.ui.theme.ScheduleTextTertiary
 import com.yuruan.neuqassist.ui.theme.SurfaceGrey
 import com.yuruan.neuqassist.ui.theme.SurfaceLight
 import com.yuruan.neuqassist.ui.theme.TextPrimary
@@ -168,79 +188,218 @@ fun ScheduleScreen(
     }
     val displayWeek = ScheduleViewUtil.pageToWeek(pagerState.currentPage, maxWeek)
 
-    // 根布局透明：全局背景（自定义/内置图 + 保护层）由 MainActivity 统一渲染后透出，
-    // 对应 hap ScheduleView 的半透明保护层沉浸形态
+    // 根布局透明：全局背景（自定义/内置图 + 保护层）由 MainActivity 统一渲染后透出
+    val primary = MaterialTheme.colorScheme.primary
+    val headerParts = remember(headDateText) { headDateText.split(" ", limit = 2) }
+    val panelShape = RoundedCornerShape(22.dp)
+
     Column(
         modifier = modifier
             .fillMaxSize()
     ) {
-        // ===== WakeUp 风格头部：大日期 + 周次切换 + 右上角调整入口 =====
-        Row(
+        // ===== 课表顶栏：大日期+周几 + 第X周/回到本周/看教师胶囊 + 液态玻璃切周与调整胶囊 =====
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(start = 20.dp, end = 14.dp, top = 10.dp, bottom = 10.dp)
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = headDateText,
-                    fontSize = 26.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TextPrimary
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = "第${displayWeek}周",
-                        fontSize = 13.sp,
-                        color = TextSecondary,
-                        modifier = Modifier.weight(1f)
-                    )
-                    if (hideTeacher) {
-                        val primary = MaterialTheme.colorScheme.primary
-                        Surface(
-                            onClick = { teacherOnlyMode = !teacherOnlyMode },
-                            modifier = Modifier.height(30.dp),
-                            color = if (teacherOnlyMode) primary else Color.White.copy(alpha = 0.85f),
-                            shape = RoundedCornerShape(15.dp),
-                            border = if (teacherOnlyMode) {
-                                null
-                            } else {
-                                androidx.compose.foundation.BorderStroke(1.dp, primary)
-                            }
+            Text(
+                text = buildAnnotatedString {
+                    withStyle(
+                        SpanStyle(
+                            fontSize = 28.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = ScheduleTextPrimary
+                        )
+                    ) {
+                        append(headerParts.getOrElse(0) { headDateText })
+                    }
+                    val weekdayPart = headerParts.getOrNull(1)
+                    if (!weekdayPart.isNullOrEmpty()) {
+                        append("  ")
+                        withStyle(
+                            SpanStyle(
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = ScheduleTextSecondary
+                            )
                         ) {
+                            append(weekdayPart)
+                        }
+                    }
+                },
+                maxLines = 1
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .horizontalScroll(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    // 第 X 周胶囊
+                    Box(
+                        modifier = Modifier
+                            .height(30.dp)
+                            .clip(RoundedCornerShape(15.dp))
+                            .background(primary.copy(alpha = 0.14f))
+                            .padding(horizontal = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "第${displayWeek}周",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = primary,
+                            maxLines = 1
+                        )
+                    }
+
+                    // 非本周时显示液态玻璃「回到本周」胶囊（仅采样底层 wallpaperBackdrop）
+                    if (displayWeek != realWeek) {
+                        LiquidGlassSurface(
+                            backdrop = wallpaperBackdrop,
+                            shape = RoundedCornerShape(15.dp),
+                            cornerRadius = 15.dp,
+                            blurRadius = 12.dp,
+                            tint = Color.White.copy(alpha = 0.36f),
+                            refractionStrength = 8.dp,
+                            shadowElevation = 4.dp,
+                            pressable = true,
+                            onClick = jumpBackToRealWeek,
+                            modifier = Modifier.height(30.dp)
+                        ) {
+                            Text(
+                                text = "回到本周",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = primary,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 11.dp)
+                            )
+                        }
+                    }
+
+                    // 隐藏教师姓名时保留「看教师 / 看课程」快捷切换胶囊
+                    if (hideTeacher) {
+                        if (teacherOnlyMode) {
+                            val activeInteraction = remember { MutableInteractionSource() }
                             Box(
-                                modifier = Modifier.padding(horizontal = 10.dp),
+                                modifier = Modifier
+                                    .height(30.dp)
+                                    .glassPressBounce(activeInteraction)
+                                    .clip(RoundedCornerShape(15.dp))
+                                    .background(primary)
+                                    .clickable(
+                                        interactionSource = activeInteraction,
+                                        indication = null
+                                    ) { teacherOnlyMode = false }
+                                    .padding(horizontal = 11.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = if (teacherOnlyMode) "看课程" else "看教师",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = if (teacherOnlyMode) Color.White else primary,
+                                    text = "看课程",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color.White,
                                     maxLines = 1
                                 )
                             }
+                        } else {
+                            LiquidGlassSurface(
+                                backdrop = wallpaperBackdrop,
+                                shape = RoundedCornerShape(15.dp),
+                                cornerRadius = 15.dp,
+                                blurRadius = 12.dp,
+                                tint = Color.White.copy(alpha = 0.36f),
+                                refractionStrength = 8.dp,
+                                shadowElevation = 4.dp,
+                                pressable = true,
+                                onClick = { teacherOnlyMode = true },
+                                modifier = Modifier.height(30.dp)
+                            ) {
+                                Text(
+                                    text = "看教师",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = primary,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 11.dp)
+                                )
+                            }
                         }
-                        Spacer(modifier = Modifier.width(6.dp))
                     }
-                    CircleIconBtn(
-                        iconRes = com.yuruan.neuqassist.R.drawable.ic_week_prev,
-                        desc = "上一周"
-                    ) { onSwitchWeek(-1) }
-                    Spacer(modifier = Modifier.width(6.dp))
-                    CircleIconBtn(
-                        iconRes = com.yuruan.neuqassist.R.drawable.ic_week_next,
-                        desc = "下一周"
-                    ) { onSwitchWeek(1) }
-                    Spacer(modifier = Modifier.width(6.dp))
-                    CircleBtn("⋯") { onOpenAdjust() }
+                }
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                // 右侧：液态玻璃分段切周胶囊（< | >）+ 同质感圆形「⋯」按钮
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    WeekSegmentedGlassPill(
+                        backdrop = wallpaperBackdrop,
+                        onPrev = { onSwitchWeek(-1) },
+                        onNext = { onSwitchWeek(1) }
+                    )
+                    LiquidGlassSurface(
+                        backdrop = wallpaperBackdrop,
+                        shape = CircleShape,
+                        cornerRadius = 18.dp,
+                        blurRadius = 12.dp,
+                        tint = Color.White.copy(alpha = 0.36f),
+                        refractionStrength = 10.dp,
+                        shadowElevation = 6.dp,
+                        pressable = true,
+                        onClick = onOpenAdjust,
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Canvas(modifier = Modifier.size(18.dp)) {
+                            val r = 1.7.dp.toPx()
+                            val cy = size.height / 2f
+                            val cx = size.width / 2f
+                            val gap = 5.2.dp.toPx()
+                            drawCircle(ScheduleTextPrimary, radius = r, center = Offset(cx - gap, cy))
+                            drawCircle(ScheduleTextPrimary, radius = r, center = Offset(cx, cy))
+                            drawCircle(ScheduleTextPrimary, radius = r, center = Offset(cx + gap, cy))
+                        }
+                    }
                 }
             }
         }
 
-        // ===== 周网格（吸顶表头 + 左右跟手滑动切周） =====
-        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+        // ===== 玻璃感主面板（外框静止 + 定向镜面高光，Pager 仅在内部滑动） =====
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp)
+                .shadow(
+                    elevation = 10.dp,
+                    shape = panelShape,
+                    clip = false,
+                    ambientColor = SchedulePanelShadow,
+                    spotColor = SchedulePanelShadow
+                )
+                .clip(panelShape)
+                .background(SchedulePanelBg)
+                .border(
+                    width = 1.dp,
+                    brush = Brush.linearGradient(
+                        0f to GlassBorderTopLeft,
+                        0.38f to GlassBorderMid,
+                        0.62f to GlassBorderMid,
+                        1f to GlassBorderBottomRight
+                    ),
+                    shape = panelShape
+                )
+        ) {
             HorizontalPager(
                 state = pagerState,
                 beyondViewportPageCount = 1,
@@ -298,7 +457,7 @@ fun ScheduleScreen(
                 ) {
                     Surface(
                         color = Color(0xE6FFFFFF),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(14.dp)
                     ) {
                         Column(
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
@@ -309,76 +468,90 @@ fun ScheduleScreen(
                                 text = "当前暂无课程",
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Medium,
-                                color = Color(0x80182431)
+                                color = ScheduleTextSecondary
                             )
                             Text(
                                 text = "点击右上角「⋯」导入或手动添加课程",
                                 fontSize = 11.sp,
-                                color = Color(0x66182431)
+                                color = ScheduleTextTertiary
                             )
                         }
                     }
                 }
             }
+        }
+    }
+}
 
-            // 非本周时悬浮「回到本周」按钮（对应原端双击空白处回到本周）
-            if (displayWeek != realWeek) {
-                Surface(
-                    onClick = jumpBackToRealWeek,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(16.dp),
-                    color = MaterialTheme.colorScheme.primary,
-                    shape = RoundedCornerShape(20.dp)
-                ) {
-                    Text(
-                        text = "回到本周",
-                        fontSize = 13.sp,
-                        color = Color.White,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                    )
-                }
+/** 液态玻璃分段切周胶囊（左上一周 / 中间 1px 分割线 / 右下一周，各自带按压微弹） */
+@Composable
+private fun WeekSegmentedGlassPill(
+    backdrop: LiquidGlassBackdrop?,
+    onPrev: () -> Unit,
+    onNext: () -> Unit
+) {
+    val prevInteraction = remember { MutableInteractionSource() }
+    val nextInteraction = remember { MutableInteractionSource() }
+    LiquidGlassSurface(
+        backdrop = backdrop,
+        shape = RoundedCornerShape(18.dp),
+        cornerRadius = 18.dp,
+        blurRadius = 12.dp,
+        tint = Color.White.copy(alpha = 0.36f),
+        refractionStrength = 10.dp,
+        shadowElevation = 6.dp,
+        modifier = Modifier
+            .width(77.dp)
+            .height(36.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .glassPressBounce(prevInteraction, pressedScale = 0.88f)
+                    .clickable(
+                        interactionSource = prevInteraction,
+                        indication = null,
+                        onClick = onPrev
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(com.yuruan.neuqassist.R.drawable.ic_week_prev),
+                    contentDescription = "上一周",
+                    tint = ScheduleTextPrimary,
+                    modifier = Modifier.size(18.dp)
+                )
             }
-        }
-    }
-}
-
-/** 圆形小按钮（对应原端 ButtonType.Circle） */
-/** 圆形图标按钮（周切换等，图标与鸿蒙端 ic_week_* 线性箭头一致） */
-@Composable
-private fun CircleIconBtn(iconRes: Int, desc: String, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        modifier = Modifier.size(40.dp),
-        color = Color(0x33FFFFFF),
-        shape = CircleShape
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Image(
-                painter = painterResource(iconRes),
-                contentDescription = desc,
-                modifier = Modifier.size(24.dp)
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .height(18.dp)
+                    .background(ScheduleTextPrimary.copy(alpha = 0.09f))
             )
-        }
-    }
-}
-
-@Composable
-private fun CircleBtn(text: String, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        modifier = Modifier.size(40.dp),
-        color = Color(0x33FFFFFF),
-        shape = CircleShape
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(
-                text = text,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold,
-                color = TextPrimary,
-                textAlign = TextAlign.Center
-            )
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .glassPressBounce(nextInteraction, pressedScale = 0.88f)
+                    .clickable(
+                        interactionSource = nextInteraction,
+                        indication = null,
+                        onClick = onNext
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(com.yuruan.neuqassist.R.drawable.ic_week_next),
+                    contentDescription = "下一周",
+                    tint = ScheduleTextPrimary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
     }
 }
