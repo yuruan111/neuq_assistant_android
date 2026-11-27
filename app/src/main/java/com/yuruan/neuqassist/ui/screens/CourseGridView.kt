@@ -134,7 +134,7 @@ fun CourseGridView(
     autoHideWeekend: Boolean = Personalize.DEFAULT_AUTO_HIDE_WEEKEND,
     hideTeacher: Boolean = Personalize.DEFAULT_HIDE_TEACHER,
     teacherOnlyMode: Boolean = false,
-    cardStyle: String = "soft",
+    cardStyle: String = Personalize.DEFAULT_CARD_STYLE,
     bottomHintText: String = "",
     bottomAvoidPadding: Dp = 0.dp,
     availableHeight: Dp = 480.dp
@@ -408,7 +408,7 @@ private fun CourseBlock(
 ) {
     val course = layout.course
     val spec = courseColorSpecAt(course.colorIndex)
-    val isSolid = cardStyle == "solid"
+    val isSolid = Personalize.normalizeCardStyle(cardStyle) == Personalize.CARD_STYLE_SOLID
     val bgColor = if (isSolid) spec.solid else spec.bg
     val fgColor = if (isSolid) Color.White else spec.text
     val shape = RoundedCornerShape(cardRadiusDp.dp)

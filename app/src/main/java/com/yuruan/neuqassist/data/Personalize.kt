@@ -76,6 +76,23 @@ object Personalize {
     fun scaleCourseFont(base: Float, scaleKey: String): Int =
         max(6, (base * fontFactor(scaleKey)).roundToInt())
 
+    // ===== 课表显示：卡片风格 =====
+
+    data class CardStyleOption(val key: String, val name: String)
+
+    const val CARD_STYLE_SOFT = "soft"
+    const val CARD_STYLE_SOLID = "solid"
+    const val DEFAULT_CARD_STYLE = CARD_STYLE_SOFT
+
+    val CARD_STYLE_OPTIONS = listOf(
+        CardStyleOption(CARD_STYLE_SOFT, "柔和"),
+        CardStyleOption(CARD_STYLE_SOLID, "经典实色")
+    )
+
+    /** 校验卡片风格：仅 'solid' 保持经典实色，其余一律回退默认 'soft' */
+    fun normalizeCardStyle(raw: String): String =
+        if (raw == CARD_STYLE_SOLID) CARD_STYLE_SOLID else CARD_STYLE_SOFT
+
     // ===== 课表显示：卡片圆角 =====
 
     const val CARD_RADIUS_MIN = 2
@@ -172,6 +189,7 @@ object Personalize {
         }
         store.themePreset = DEFAULT_THEME_KEY
         store.scheduleFontScale = DEFAULT_FONT_SCALE
+        store.scheduleCardStyle = DEFAULT_CARD_STYLE
         store.scheduleCardRadius = DEFAULT_CARD_RADIUS
         store.scheduleRowHeight = DEFAULT_ROW_HEIGHT
         store.autoHideWeekend = DEFAULT_AUTO_HIDE_WEEKEND

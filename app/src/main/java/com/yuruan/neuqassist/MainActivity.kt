@@ -478,6 +478,7 @@ fun MainScreen(
                     weekHolidayFlags = { week -> vm.holidayFlagsForWeek(week) },
                     lineWeightSolid = vm.lineWeightSolid,
                     fontScaleKey = vm.scheduleFontScale,
+                    cardStyle = vm.scheduleCardStyle,
                     cardRadiusDp = vm.scheduleCardRadius,
                     rowHeightKey = vm.scheduleRowHeight,
                     autoHideWeekend = vm.autoHideWeekend,

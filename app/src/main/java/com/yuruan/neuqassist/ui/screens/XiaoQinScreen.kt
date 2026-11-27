@@ -638,6 +638,40 @@ private fun PersonalizeDialog(
                 GroupHeader("课表显示")
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
+                        text = "卡片风格",
+                        fontSize = 14.sp,
+                        color = TextPrimary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = "柔和浅底或经典饱和色",
+                        fontSize = 11.sp,
+                        color = TextTertiary
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Personalize.CARD_STYLE_OPTIONS.forEach { item ->
+                        val selected = vm.scheduleCardStyle == item.key
+                        Text(
+                            text = item.name,
+                            fontSize = 13.sp,
+                            color = if (selected) Color.White else TextPrimary,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(32.dp)
+                                .background(
+                                    if (selected) primary else SurfaceLight,
+                                    RoundedCornerShape(16.dp)
+                                )
+                                .clickable { vm.updateScheduleCardStyle(item.key) }
+                                .wrapContentHeight(Alignment.CenterVertically)
+                        )
+                    }
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
                         text = "课表文字大小",
                         fontSize = 14.sp,
                         color = TextPrimary,
@@ -888,7 +922,7 @@ private fun PersonalizeDialog(
             title = { Text("恢复默认个性化设置？") },
             text = {
                 Text(
-                    "将重置：主题配色、课表显示（字号 / 行高 / 圆角 / 周末折叠 / 教师显示 / 音量键切周 / 网格线）、默认启动页，" +
+                    "将重置：主题配色、课表显示（卡片风格 / 字号 / 行高 / 圆角 / 周末折叠 / 教师显示 / 音量键切周 / 网格线）、默认启动页，" +
                         "以及背景设置（自定义背景会被清除）。\n\n" +
                         "账号密码、登录会话、课程数据、学期起点、缓存与隐私同意状态不受影响。"
                 )

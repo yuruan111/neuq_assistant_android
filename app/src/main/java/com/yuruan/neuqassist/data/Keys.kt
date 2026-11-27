@@ -51,6 +51,8 @@ object Keys {
     const val KEY_THEME_PRESET = "themePreset"
     /** 课表文字大小：'small' | 'standard' | 'large' */
     const val KEY_SCHEDULE_FONT_SCALE = "scheduleFontScale"
+    /** 课表卡片风格：'soft' | 'solid' */
+    const val KEY_SCHEDULE_CARD_STYLE = "scheduleCardStyle"
     /** 课表卡片圆角（dp，2-16） */
     const val KEY_SCHEDULE_CARD_RADIUS = "scheduleCardRadius"
     /** 课表节次行高：'compact' | 'standard' | 'spacious' */

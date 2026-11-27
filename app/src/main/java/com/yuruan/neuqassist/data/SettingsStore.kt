@@ -200,6 +200,10 @@ class SettingsStore(context: Context) {
         get() = Personalize.normalizeFontScale(getString(Keys.KEY_SCHEDULE_FONT_SCALE, Personalize.DEFAULT_FONT_SCALE))
         set(v) = putString(Keys.KEY_SCHEDULE_FONT_SCALE, v)
 
+    var scheduleCardStyle: String
+        get() = Personalize.normalizeCardStyle(getString(Keys.KEY_SCHEDULE_CARD_STYLE, Personalize.DEFAULT_CARD_STYLE))
+        set(v) = putString(Keys.KEY_SCHEDULE_CARD_STYLE, Personalize.normalizeCardStyle(v))
+
     var scheduleCardRadius: Int
         get() = Personalize.normalizeCardRadius(getIntCompat(Keys.KEY_SCHEDULE_CARD_RADIUS, Personalize.DEFAULT_CARD_RADIUS))
         set(v) = putInt(Keys.KEY_SCHEDULE_CARD_RADIUS, v)

@@ -153,4 +153,17 @@ class ScheduleDisplayOptionsTest {
             )
         )
     }
+
+    @Test
+    fun normalizesCardStyleAndUpdatedPersonalizeDefaults() {
+        assertEquals(Personalize.CARD_STYLE_SOFT, Personalize.DEFAULT_CARD_STYLE)
+        assertEquals(Personalize.CARD_STYLE_SOFT, Personalize.normalizeCardStyle("soft"))
+        assertEquals(Personalize.CARD_STYLE_SOLID, Personalize.normalizeCardStyle("solid"))
+        assertEquals(Personalize.CARD_STYLE_SOFT, Personalize.normalizeCardStyle(""))
+        assertEquals(Personalize.CARD_STYLE_SOFT, Personalize.normalizeCardStyle("SOLID"))
+        assertEquals(Personalize.CARD_STYLE_SOFT, Personalize.normalizeCardStyle("unknown"))
+
+        assertEquals(10, Personalize.DEFAULT_CARD_RADIUS)
+        assertEquals(0xFFE8732FL, Personalize.themeColor("orange"))
+    }
 }

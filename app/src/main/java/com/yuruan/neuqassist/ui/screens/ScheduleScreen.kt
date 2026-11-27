@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yuruan.neuqassist.data.CourseItem
+import com.yuruan.neuqassist.data.Personalize
 import com.yuruan.neuqassist.data.ScheduleViewUtil
 import com.yuruan.neuqassist.data.TimeSlot
 import com.yuruan.neuqassist.data.WeekHolidayFlags
@@ -112,6 +113,8 @@ fun ScheduleScreen(
     lineWeightSolid: Boolean,
     /** 课表文字大小档位键（个性化设置实时联动） */
     fontScaleKey: String,
+    /** 课表卡片风格（'soft' 柔和浅底 / 'solid' 经典实色） */
+    cardStyle: String = Personalize.DEFAULT_CARD_STYLE,
     /** 课表卡片圆角（dp，2-16，个性化设置实时联动） */
     cardRadiusDp: Int,
     /** 课表节次行高档位键（个性化设置实时联动） */
@@ -438,6 +441,7 @@ fun ScheduleScreen(
                     autoHideWeekend = autoHideWeekend,
                     hideTeacher = hideTeacher,
                     teacherOnlyMode = teacherOnlyMode,
+                    cardStyle = cardStyle,
                     bottomHintText = hintText,
                     bottomAvoidPadding = bottomAvoidPadding,
                     onCourseClick = onCourseClick,

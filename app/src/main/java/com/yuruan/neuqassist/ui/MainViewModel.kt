@@ -139,6 +139,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** 课表文字大小档位（'small' | 'standard' | 'large'） */
     var scheduleFontScale by mutableStateOf(settings.scheduleFontScale)
         private set
+    /** 课表卡片风格（'soft' 柔和浅底 / 'solid' 经典实色） */
+    var scheduleCardStyle by mutableStateOf(settings.scheduleCardStyle)
+        private set
     /** 课表卡片圆角（dp，2-16） */
     var scheduleCardRadius by mutableStateOf(settings.scheduleCardRadius)
         private set
@@ -985,6 +988,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         settings.scheduleFontScale = k
     }
 
+    /** 切换课表卡片风格（柔和 / 经典实色） */
+    fun updateScheduleCardStyle(key: String) {
+        val k = Personalize.normalizeCardStyle(key)
+        scheduleCardStyle = k
+        settings.scheduleCardStyle = k
+    }
+
     /** 设置课表卡片圆角：拖动过程仅更新状态（persist=false），松手才写盘 */
     fun updateScheduleCardRadius(v: Int, persist: Boolean = true) {
         scheduleCardRadius = Personalize.normalizeCardRadius(v)
@@ -1085,6 +1095,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         Personalize.resetPersonalization(context, settings)
         themePreset = Personalize.DEFAULT_THEME_KEY
         scheduleFontScale = Personalize.DEFAULT_FONT_SCALE
+        scheduleCardStyle = Personalize.DEFAULT_CARD_STYLE
         scheduleCardRadius = Personalize.DEFAULT_CARD_RADIUS
         scheduleRowHeight = Personalize.DEFAULT_ROW_HEIGHT
         autoHideWeekend = Personalize.DEFAULT_AUTO_HIDE_WEEKEND
