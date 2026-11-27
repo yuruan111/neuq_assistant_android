@@ -1,7 +1,6 @@
 package com.yuruan.neuqassist.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -10,6 +9,8 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,11 +19,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -33,30 +33,36 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.yuruan.neuqassist.R
 import com.yuruan.neuqassist.data.CourseBlockLayout
 import com.yuruan.neuqassist.data.CourseItem
 import com.yuruan.neuqassist.data.Personalize
 import com.yuruan.neuqassist.data.TimeSlot
 import com.yuruan.neuqassist.data.layoutCourseBlocks
 import com.yuruan.neuqassist.data.splitCoursePlace
-import com.yuruan.neuqassist.ui.theme.CoursePalette
-import com.yuruan.neuqassist.ui.theme.Dimens
-import com.yuruan.neuqassist.ui.theme.FrameLine
-import com.yuruan.neuqassist.ui.theme.GridLineLight
-import com.yuruan.neuqassist.ui.theme.GridLineSolid
-import com.yuruan.neuqassist.ui.theme.TextPrimary
-import com.yuruan.neuqassist.ui.theme.TextSecondary
-import com.yuruan.neuqassist.ui.theme.TextTertiary
+import com.yuruan.neuqassist.ui.theme.ScheduleGridDashNormal
+import com.yuruan.neuqassist.ui.theme.ScheduleGridDashSolid
+import com.yuruan.neuqassist.ui.theme.ScheduleRestBadge
+import com.yuruan.neuqassist.ui.theme.ScheduleTextPrimary
+import com.yuruan.neuqassist.ui.theme.ScheduleTextSecondary
+import com.yuruan.neuqassist.ui.theme.ScheduleTextTertiary
+import com.yuruan.neuqassist.ui.theme.ScheduleWorkBadge
+import com.yuruan.neuqassist.ui.theme.courseColorSpecAt
 
 /**
  * 周课表网格视图 —— 移植自 HarmonyOS 端 views/CourseGridView.ets
@@ -75,11 +81,16 @@ import com.yuruan.neuqassist.ui.theme.TextTertiary
  */
 
 private val SIDE_W = 34.dp      // 左侧节次栏宽度（收窄以增加每天课程列宽度）
-private val HEADER_H = 42.dp    // 顶部星期表头高度（吸顶固定）
+private val HEADER_H = 50.dp    // 顶部星期表头高度（吸顶固定）
 private val SLOT_MIN = 44.dp    // 节次行高下限
 private val SLOT_MAX = 88.dp    // 节次行高上限
 
 private val DAY_CHARS = listOf("一", "二", "三", "四", "五", "六", "日")
+
+private fun formatHeaderDay(rawLabel: String): String {
+    if (rawLabel.isEmpty()) return ""
+    return if (rawLabel.endsWith("/1")) rawLabel else rawLabel.substringAfter('/', rawLabel)
+}
 
 /** 本周周六、周日均无课且开启自动折叠时，仅显示周一~周五（5 列） */
 internal fun resolveVisibleDayCount(weekCourses: List<CourseItem>, autoHideWeekend: Boolean): Int {
@@ -123,12 +134,13 @@ fun CourseGridView(
     autoHideWeekend: Boolean = Personalize.DEFAULT_AUTO_HIDE_WEEKEND,
     hideTeacher: Boolean = Personalize.DEFAULT_HIDE_TEACHER,
     teacherOnlyMode: Boolean = false,
+    cardStyle: String = "soft",
     bottomHintText: String = "",
     bottomAvoidPadding: Dp = 0.dp,
     availableHeight: Dp = 480.dp
 ) {
     val slotCount = if (timeSlots.isEmpty()) 12 else timeSlots.size
-    val gridLine = if (lineWeightSolid) GridLineSolid else GridLineLight
+    val dashLineColor = if (lineWeightSolid) ScheduleGridDashSolid else ScheduleGridDashNormal
     val layouts = layoutCourseBlocks(courses)
     val visibleDays = resolveVisibleDayCount(courses, autoHideWeekend)
     // 今日态强调色跟随主题预设（个性化设置 → 主题配色）
@@ -142,64 +154,99 @@ fun CourseGridView(
         val fitted = if (usable > 0.dp) usable / slotCount else baseSlotH
         val slotH = maxOf(baseSlotH, fitted).coerceIn(SLOT_MIN, SLOT_MAX)
         val slotHPx = with(LocalDensity.current) { slotH.toPx() }
+        val dashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f) }
 
         Column(modifier = Modifier.fillMaxSize()) {
-            // ===== 顶部星期表头（吸顶不随网格滚动） =====
+            // ===== 顶部星期表头（吸顶不随网格滚动；无边框，今天列顶部圆角淡底 + 品牌色日期胶囊） =====
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(HEADER_H)
             ) {
-                // 左上角：月份（网格透明衬底由宿主背景层提供，对应 hap 沉浸网格）
+                // 左上角：月份
                 Box(
                     modifier = Modifier
                         .width(SIDE_W)
-                        .fillMaxSize()
-                        .border(width = 1.dp, color = FrameLine),
+                        .fillMaxHeight(),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(monthLabel, fontSize = 10.sp, color = TextSecondary, maxLines = 1)
+                    Text(
+                        text = monthLabel,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = ScheduleTextTertiary,
+                        maxLines = 1
+                    )
                 }
-                // 5/7 天列表头（今日列强调色跟随主题预设）
+                // 5/7 天列表头
                 for (d in 0 until visibleDays) {
+                    val isToday = d == todayIndex
+                    val dayText = formatHeaderDay(sideDateLabels.getOrElse(d) { "" })
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .fillMaxSize()
-                            .background(
-                                if (d == todayIndex) accent.copy(alpha = 0.12f) else Color.Transparent
+                            .fillMaxHeight()
+                            .padding(
+                                start = 1.dp,
+                                end = 1.dp,
+                                top = if (isToday) 4.dp else 0.dp
                             )
-                            .border(width = 1.dp, color = FrameLine),
+                            .clip(
+                                if (isToday) {
+                                    RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)
+                                } else {
+                                    RoundedCornerShape(0.dp)
+                                }
+                            )
+                            .background(if (isToday) accent.copy(alpha = 0.06f) else Color.Transparent),
                         contentAlignment = Alignment.Center
                     ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     text = DAY_CHARS[d],
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = if (d == todayIndex) accent else TextPrimary
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isToday) accent else ScheduleTextSecondary
                                 )
                                 if (d < restFlags.size && restFlags[d]) {
                                     Text(
                                         text = " 休",
                                         fontSize = 9.sp,
-                                        color = Color(0xFF34A853)
+                                        fontWeight = FontWeight.Bold,
+                                        color = ScheduleRestBadge
                                     )
                                 }
                                 if (d < workFlags.size && workFlags[d]) {
                                     Text(
                                         text = " 班",
                                         fontSize = 9.sp,
-                                        color = Color(0xFFEA4335)
+                                        fontWeight = FontWeight.Bold,
+                                        color = ScheduleWorkBadge
                                     )
                                 }
                             }
-                            Text(
-                                text = sideDateLabels.getOrElse(d) { "" },
-                                fontSize = 9.sp,
-                                color = TextSecondary
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 28.dp)
+                                    .height(18.dp)
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .background(if (isToday) accent else Color.Transparent)
+                                    .padding(horizontal = 5.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = dayText,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isToday) Color.White else ScheduleTextTertiary,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
                         }
                     }
                 }
@@ -213,28 +260,31 @@ fun CourseGridView(
                     .verticalScroll(rememberScrollState())
             ) {
                 Row(modifier = Modifier.fillMaxWidth()) {
-                    // 左侧节次栏
+                    // 左侧节次栏（无边框；13sp 加粗节次号 + 8.5sp 等宽开始时间）
                     Column(modifier = Modifier.width(SIDE_W)) {
                         for (i in 0 until slotCount) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(slotH)
-                                    .border(width = 1.dp, color = gridLine),
+                                    .height(slotH),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(1.dp)
+                                ) {
                                     Text(
                                         text = "${i + 1}",
-                                        fontSize = 10.5.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = TextPrimary,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = ScheduleTextPrimary,
                                         maxLines = 1
                                     )
                                     Text(
                                         text = timeSlots.getOrNull(i)?.startTime ?: "",
-                                        fontSize = 7.5.sp,
-                                        color = TextSecondary,
+                                        fontSize = 8.5.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        color = ScheduleTextTertiary,
                                         maxLines = 1,
                                         softWrap = false
                                     )
@@ -243,77 +293,84 @@ fun CourseGridView(
                         }
                     }
 
-                    // 5/7 天列（今日列轻微着色，色调随主题预设）
-                    for (d in 0 until visibleDays) {
-                        val dayLayouts = layouts.filter { it.columnIndex == d }
-                        val latestDayLayouts by rememberUpdatedState(dayLayouts)
-                        var colWidthPx by remember { mutableIntStateOf(0) }
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(slotH * slotCount)
-                                .background(
-                                    if (d == todayIndex) accent.copy(alpha = 0.05f) else Color.Transparent
-                                )
-                                .border(width = 1.dp, color = gridLine)
-                                .onSizeChanged { colWidthPx = it.width }
-                                .pointerInput(slotHPx) {
-                                    detectTapGestures(
-                                        onDoubleTap = { offset ->
-                                            val w = colWidthPx.toFloat()
-                                            val hitCourse = w > 0f && latestDayLayouts.any { layout ->
-                                                val left = w * (layout.subColumnIndex.toFloat() / layout.subColumnCount)
-                                                val right = left + w / layout.subColumnCount
-                                                val top = slotHPx * (layout.course.startSection - 1)
-                                                val bottom = top + slotHPx * layout.span
-                                                offset.x in (left - 4f)..(right + 4f) &&
-                                                    offset.y in (top - 4f)..(bottom + 4f)
-                                            }
-                                            if (!hitCourse) {
-                                                currentOnBlankDoubleTap()
-                                            }
-                                        }
-                                    )
-                                }
-                        ) {
-                            // 横向网格线
-                            Column(modifier = Modifier.fillMaxSize()) {
-                                for (i in 0 until slotCount) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(slotH)
-                                            .border(
-                                                width = 1.dp,
-                                                color = gridLine
-                                            )
-                                    )
+                    // 5/7 天列（无竖线外框；仅偶数节下沿绘极淡虚线；今日整列 0.06 淡底）
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(slotH * slotCount)
+                            .drawBehind {
+                                val strokePx = 1.dp.toPx()
+                                for (i in 1 until slotCount step 2) {
+                                    if (i < slotCount - 1) {
+                                        val y = (i + 1) * slotHPx
+                                        drawLine(
+                                            color = dashLineColor,
+                                            start = Offset(0f, y),
+                                            end = Offset(size.width, y),
+                                            strokeWidth = strokePx,
+                                            pathEffect = dashEffect
+                                        )
+                                    }
                                 }
                             }
-
-                            // 课程块（绝对定位由 BoxWithConstraints + offset 模拟）
-                            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                                for (layout in dayLayouts) {
-                                    val top = slotH * (layout.course.startSection - 1)
-                                    val height = slotH * layout.span
-                                    val leftFrac = layout.subColumnIndex.toFloat() / layout.subColumnCount
-                                    val widthFrac = 1f / layout.subColumnCount
-                                    val colW = maxWidth * widthFrac
-                                    CourseBlock(
-                                        layout = layout,
-                                        fontScaleKey = fontScaleKey,
-                                        cardRadiusDp = cardRadiusDp,
-                                        hideTeacher = hideTeacher,
-                                        teacherOnlyMode = teacherOnlyMode,
-                                        modifier = Modifier
-                                            .offset(
-                                                x = maxWidth * leftFrac,
-                                                y = top
-                                            )
-                                            .width(colW)
-                                            .height(height),
-                                        onClick = { onCourseClick(layout.course) }
+                    ) {
+                        for (d in 0 until visibleDays) {
+                            val dayLayouts = layouts.filter { it.columnIndex == d }
+                            val latestDayLayouts by rememberUpdatedState(dayLayouts)
+                            var colWidthPx by remember { mutableIntStateOf(0) }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .padding(horizontal = 1.dp)
+                                    .background(
+                                        if (d == todayIndex) accent.copy(alpha = 0.06f) else Color.Transparent
                                     )
+                                    .onSizeChanged { colWidthPx = it.width }
+                                    .pointerInput(slotHPx) {
+                                        detectTapGestures(
+                                            onDoubleTap = { offset ->
+                                                val w = colWidthPx.toFloat()
+                                                val hitCourse = w > 0f && latestDayLayouts.any { layout ->
+                                                    val left = w * (layout.subColumnIndex.toFloat() / layout.subColumnCount)
+                                                    val right = left + w / layout.subColumnCount
+                                                    val top = slotHPx * (layout.course.startSection - 1)
+                                                    val bottom = top + slotHPx * layout.span
+                                                    offset.x in (left - 4f)..(right + 4f) &&
+                                                        offset.y in (top - 4f)..(bottom + 4f)
+                                                }
+                                                if (!hitCourse) {
+                                                    currentOnBlankDoubleTap()
+                                                }
+                                            }
+                                        )
+                                    }
+                            ) {
+                                // 课程块（绝对定位由 BoxWithConstraints + offset 模拟）
+                                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                                    for (layout in dayLayouts) {
+                                        val top = slotH * (layout.course.startSection - 1)
+                                        val height = slotH * layout.span
+                                        val leftFrac = layout.subColumnIndex.toFloat() / layout.subColumnCount
+                                        val widthFrac = 1f / layout.subColumnCount
+                                        val colW = maxWidth * widthFrac
+                                        CourseBlock(
+                                            layout = layout,
+                                            fontScaleKey = fontScaleKey,
+                                            cardRadiusDp = cardRadiusDp,
+                                            hideTeacher = hideTeacher,
+                                            teacherOnlyMode = teacherOnlyMode,
+                                            cardStyle = cardStyle,
+                                            modifier = Modifier
+                                                .offset(
+                                                    x = maxWidth * leftFrac,
+                                                    y = top
+                                                )
+                                                .width(colW)
+                                                .height(height),
+                                            onClick = { onCourseClick(layout.course) }
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -325,7 +382,7 @@ fun CourseGridView(
                     Text(
                         text = bottomHintText,
                         fontSize = 11.sp,
-                        color = TextTertiary,
+                        color = ScheduleTextTertiary,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )
                 }
@@ -337,7 +394,7 @@ fun CourseGridView(
     }
 }
 
-/** 单个课程块（支持标准 / 隐藏教师 / 仅显示教师三种显示模式，字号与圆角跟随设置） */
+/** 单个课程块（支持柔和浅底/经典实色 + 标准/隐藏教师/仅看教师，字号与圆角跟随设置） */
 @Composable
 private fun CourseBlock(
     layout: CourseBlockLayout,
@@ -345,28 +402,46 @@ private fun CourseBlock(
     cardRadiusDp: Int,
     hideTeacher: Boolean,
     teacherOnlyMode: Boolean,
+    cardStyle: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val course = layout.course
-    val color = CoursePalette[course.colorIndex % CoursePalette.size]
+    val spec = courseColorSpecAt(course.colorIndex)
+    val isSolid = cardStyle == "solid"
+    val bgColor = if (isSolid) spec.solid else spec.bg
+    val fgColor = if (isSolid) Color.White else spec.text
     val shape = RoundedCornerShape(cardRadiusDp.dp)
 
     Box(
         modifier = modifier
-            .padding(1.dp)
+            .padding(2.dp)
             .clip(shape)
-            .background(color, shape)
-            .clickable { onClick() },
-        contentAlignment = if (hideTeacher && teacherOnlyMode) Alignment.Center else Alignment.TopStart
+            .background(bgColor, shape)
+            .clickable { onClick() }
     ) {
+        if (!isSolid) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .fillMaxHeight()
+                    .width(3.5.dp)
+                    .background(spec.bar)
+            )
+        }
+
         if (hideTeacher && teacherOnlyMode) {
             val teacherText = course.teacher.trim()
             val hasTeacher = teacherText.isNotEmpty()
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 2.dp, vertical = 2.dp),
+                    .padding(
+                        start = if (isSolid) 5.dp else 7.dp,
+                        end = 4.dp,
+                        top = 5.dp,
+                        bottom = 5.dp
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
@@ -376,7 +451,7 @@ private fun CourseBlock(
                         fontScaleKey
                     ).sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = Color.White.copy(alpha = if (hasTeacher) 1f else 0.72f),
+                    color = fgColor.copy(alpha = if (hasTeacher) 1f else 0.72f),
                     maxLines = if (layout.span >= 2) 3 else 2,
                     textAlign = TextAlign.Center,
                     overflow = TextOverflow.Ellipsis,
@@ -384,40 +459,91 @@ private fun CourseBlock(
                 )
             }
         } else {
-            val compactPlace = formatCompactPlace(course.position)
+            val place = splitCoursePlace(course.position)
+            val building = place.building.trim()
+            val room = place.room.trim()
+            val showPlace = layout.subColumnCount < 2 && (building.isNotEmpty() || room.isNotEmpty())
+            val showTeacher = !hideTeacher && course.teacher.isNotEmpty() &&
+                layout.span >= 2 && layout.subColumnCount < 2
+
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 2.5.dp, vertical = 2.dp),
-                verticalArrangement = Arrangement.spacedBy(1.dp)
-            ) {
-                Text(
-                    text = course.name,
-                    fontSize = Personalize.scaleCourseFont(10.5f, fontScaleKey).sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color.White,
-                    maxLines = if (layout.span >= 2) (if (hideTeacher) 4 else 3) else 2,
-                    overflow = TextOverflow.Ellipsis,
-                    lineHeight = Personalize.scaleCourseFont(12.5f, fontScaleKey).sp
-                )
-                if (compactPlace.isNotEmpty() && (layout.subColumnCount < 2 || layout.span >= 2)) {
-                    Text(
-                        text = compactPlace,
-                        fontSize = Personalize.scaleCourseFont(9f, fontScaleKey).sp,
-                        color = Color.White.copy(alpha = 0.92f),
-                        maxLines = if (layout.span >= 2) 2 else 1,
-                        overflow = TextOverflow.Ellipsis,
-                        lineHeight = Personalize.scaleCourseFont(10.5f, fontScaleKey).sp
+                    .padding(
+                        start = if (isSolid) 5.dp else 7.dp,
+                        end = 4.dp,
+                        top = 5.dp,
+                        bottom = 5.dp
                     )
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = course.name,
+                        fontSize = Personalize.scaleCourseFont(11.5f, fontScaleKey).sp,
+                        fontWeight = FontWeight.Bold,
+                        color = fgColor,
+                        maxLines = if (layout.span >= 2 && layout.subColumnCount < 2) 4
+                        else if (layout.span >= 2) 3 else 2,
+                        overflow = TextOverflow.Ellipsis,
+                        lineHeight = Personalize.scaleCourseFont(13.5f, fontScaleKey).sp
+                    )
+                    if (showPlace) {
+                        if (room.isNotEmpty()) {
+                            Text(
+                                text = room,
+                                fontSize = Personalize.scaleCourseFont(12.5f, fontScaleKey).sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = fgColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                lineHeight = Personalize.scaleCourseFont(14f, fontScaleKey).sp
+                            )
+                            if (building.isNotEmpty() && building != room && !room.startsWith(building)) {
+                                Text(
+                                    text = building,
+                                    fontSize = Personalize.scaleCourseFont(9.5f, fontScaleKey).sp,
+                                    color = fgColor.copy(alpha = 0.80f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    lineHeight = Personalize.scaleCourseFont(11f, fontScaleKey).sp
+                                )
+                            }
+                        } else if (building.isNotEmpty()) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_location_pin),
+                                    contentDescription = null,
+                                    tint = fgColor,
+                                    modifier = Modifier.size(10.dp)
+                                )
+                                Text(
+                                    text = building,
+                                    fontSize = Personalize.scaleCourseFont(10.5f, fontScaleKey).sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = fgColor,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
                 }
-                if (!hideTeacher && course.teacher.isNotEmpty() && layout.span >= 2 && layout.subColumnCount < 2) {
+
+                if (showTeacher) {
                     Text(
                         text = course.teacher,
-                        fontSize = Personalize.scaleCourseFont(8.5f, fontScaleKey).sp,
-                        color = Color.White.copy(alpha = 0.84f),
+                        fontSize = Personalize.scaleCourseFont(9.5f, fontScaleKey).sp,
+                        color = fgColor.copy(alpha = 0.72f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        lineHeight = Personalize.scaleCourseFont(10f, fontScaleKey).sp
+                        lineHeight = Personalize.scaleCourseFont(11f, fontScaleKey).sp
                     )
                 }
             }
