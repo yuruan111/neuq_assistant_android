@@ -58,11 +58,61 @@ val GridLineLight = Color(0x1F182431)
 val GridLineSolid = Color(0x40182431)
 val FrameLine = Color(0x4D182431)
 
-/** WakeUp 风格饱和课程配色 */
-val CoursePalette = listOf(
-    Color(0xFFF09A3E), Color(0xFFEE6E9F), Color(0xFF3FB39B), Color(0xFF5B9BE0),
-    Color(0xFF9B7FDF), Color(0xFFD9A83F), Color(0xFF68BE7D), Color(0xFFE57373)
+/** 课表视觉设计令牌（对齐 mockup.html 与鸿蒙端 ScheduleTheme.ets） */
+val ScheduleTextPrimary = Color(0xFF1F2330)
+val ScheduleTextSecondary = Color(0xFF6B7080)
+val ScheduleTextTertiary = Color(0xFFA3A7B3)
+
+val ScheduleGridDashNormal = Color(0x121F2330) // ~7%
+val ScheduleGridDashSolid = Color(0x211F2330)  // ~13%
+
+val SchedulePanelBg = Color(0xA8FFFFFF)        // ~66%
+val SchedulePanelShadow = Color(0x163C285A)
+val ScheduleOverlayTop = Color(0xFFFAF6FC)
+val ScheduleOverlayBottom = Color(0xFFFDF6FA)
+
+val GlassBorderTopLeft = Color(0xEBFFFFFF)     // 0.92
+val GlassBorderMid = Color(0x2EFFFFFF)         // 0.18
+val GlassBorderBottomRight = Color(0xA6FFFFFF) // 0.65
+val GlassTopHighlight = Color(0x59FFFFFF)      // 0.35
+val GlassFallbackSurface = Color(0xBDFAFBFD)   // ~74% 冷白兜底
+val GlassShadowColor = Color(0x1F3C285A)
+
+val ScheduleRestBadge = Color(0xFFFA5151)
+val ScheduleWorkBadge = Color(0xFF576B95)
+
+/** 课程配色规格：bar 左侧色条 / bg 柔和浅底 / text 深色文字 / solid 经典实色 */
+data class CourseColorSpec(
+    val bar: Color,
+    val bg: Color,
+    val text: Color,
+    val solid: Color
 )
+
+/**
+ * 8 组课程配色（下标 0..7 与既有 CoursePalette 一一对应，无需迁移旧数据）：
+ *  0 珊瑚橙 / 1 柔粉 / 2 青碧 / 3 晴蓝 / 4 柔紫 / 5 琥珀 / 6 青绿 / 7 浅绯
+ */
+val CourseColors: List<CourseColorSpec> = listOf(
+    CourseColorSpec(bar = Color(0xFFE36B4B), bg = Color(0x26E36B4B), text = Color(0xFF963822), solid = Color(0xFFF09A3E)),
+    CourseColorSpec(bar = Color(0xFFD85E8F), bg = Color(0x26D85E8F), text = Color(0xFF8C2752), solid = Color(0xFFEE6E9F)),
+    CourseColorSpec(bar = Color(0xFF2E9E8C), bg = Color(0x262E9E8C), text = Color(0xFF1A5E53), solid = Color(0xFF3FB39B)),
+    CourseColorSpec(bar = Color(0xFF4A7BD0), bg = Color(0x264A7BD0), text = Color(0xFF2A4F8F), solid = Color(0xFF5B9BE0)),
+    CourseColorSpec(bar = Color(0xFF8264CC), bg = Color(0x268264CC), text = Color(0xFF4B328A), solid = Color(0xFF9B7FDF)),
+    CourseColorSpec(bar = Color(0xFFD3962A), bg = Color(0x2BD3962A), text = Color(0xFF80550C), solid = Color(0xFFD9A83F)),
+    CourseColorSpec(bar = Color(0xFF3E9B6E), bg = Color(0x263E9B6E), text = Color(0xFF21614A), solid = Color(0xFF68BE7D)),
+    CourseColorSpec(bar = Color(0xFFD45858), bg = Color(0x26D45858), text = Color(0xFF8A2828), solid = Color(0xFFE57373))
+)
+
+/** 按 colorIndex 安全取课程配色（兼容越界与负数下标） */
+fun courseColorSpecAt(index: Int): CourseColorSpec {
+    val len = CourseColors.size
+    val normalized = ((index % len) + len) % len
+    return CourseColors[normalized]
+}
+
+/** WakeUp 风格饱和课程配色（保留供课程预览圆点与编辑色板使用） */
+val CoursePalette: List<Color> = CourseColors.map { it.solid }
 
 private val LightColors = lightColorScheme(
     primary = PrimaryBlue,

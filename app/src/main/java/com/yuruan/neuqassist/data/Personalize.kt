@@ -26,11 +26,11 @@ object Personalize {
 
     /**
      * 四套预设主题色（与 hap 完全一致）。
-     * 白字对比度均 ≥3.5:1；正文仍为 #182431 系深色，不随主题变化。
+     * 正文仍为深色，不随主题变化。
      */
     val THEME_PRESETS = listOf(
         ThemePresetItem("blue", "默认蓝", 0xFF007DFF),
-        ThemePresetItem("orange", "活力橙", 0xFFD2600A),
+        ThemePresetItem("orange", "活力橙", 0xFFE8732F),
         ThemePresetItem("green", "清新绿", 0xFF128A5E),
         ThemePresetItem("purple", "典雅紫", 0xFF6F4BD8)
     )
@@ -80,11 +80,8 @@ object Personalize {
 
     const val CARD_RADIUS_MIN = 2
     const val CARD_RADIUS_MAX = 16
-    /**
-     * 默认值 = Android 端原硬编码 4dp，标准观感不变。
-     * （hap 端默认 8 = 其原硬编码 8vp；两端默认值各自对齐自己改动前的观感。）
-     */
-    const val DEFAULT_CARD_RADIUS = 4
+    /** 默认圆角 10dp（新装与恢复默认使用，可调区间仍为 2-16dp） */
+    const val DEFAULT_CARD_RADIUS = 10
 
     /** 校验圆角：越界一律钳制到合法区间 */
     fun normalizeCardRadius(raw: Int): Int = raw.coerceIn(CARD_RADIUS_MIN, CARD_RADIUS_MAX)
