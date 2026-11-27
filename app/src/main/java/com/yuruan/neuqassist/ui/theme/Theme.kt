@@ -81,6 +81,12 @@ val GlassShadowColor = Color(0x1F3C285A)
 val ScheduleRestBadge = Color(0xFFFA5151)
 val ScheduleWorkBadge = Color(0xFF576B95)
 
+val SchedulePastBg = Color(0x88E5E7EE)
+val SchedulePastBar = Color(0xFFA7ADBA)
+val SchedulePastText = Color(0xFF7B8190)
+val ScheduleFoldPillBg = Color(0x141F2330)
+val ScheduleBreakLine = Color(0x141F2330)
+
 /** 课程配色规格：bar 左侧色条 / bg 柔和浅底 / text 深色文字 / solid 经典实色 */
 data class CourseColorSpec(
     val bar: Color,

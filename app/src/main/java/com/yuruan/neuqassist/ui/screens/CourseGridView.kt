@@ -1,6 +1,13 @@
 package com.yuruan.neuqassist.ui.screens
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -27,16 +35,23 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -55,8 +70,13 @@ import com.yuruan.neuqassist.data.Personalize
 import com.yuruan.neuqassist.data.TimeSlot
 import com.yuruan.neuqassist.data.layoutCourseBlocks
 import com.yuruan.neuqassist.data.splitCoursePlace
+import com.yuruan.neuqassist.ui.theme.ScheduleBreakLine
+import com.yuruan.neuqassist.ui.theme.ScheduleFoldPillBg
 import com.yuruan.neuqassist.ui.theme.ScheduleGridDashNormal
 import com.yuruan.neuqassist.ui.theme.ScheduleGridDashSolid
+import com.yuruan.neuqassist.ui.theme.SchedulePastBar
+import com.yuruan.neuqassist.ui.theme.SchedulePastBg
+import com.yuruan.neuqassist.ui.theme.SchedulePastText
 import com.yuruan.neuqassist.ui.theme.ScheduleRestBadge
 import com.yuruan.neuqassist.ui.theme.ScheduleTextPrimary
 import com.yuruan.neuqassist.ui.theme.ScheduleTextSecondary
@@ -135,6 +155,8 @@ fun CourseGridView(
     hideTeacher: Boolean = Personalize.DEFAULT_HIDE_TEACHER,
     teacherOnlyMode: Boolean = false,
     cardStyle: String = Personalize.DEFAULT_CARD_STYLE,
+    nowMinutes: Int = -1,
+    isCurrentWeek: Boolean = false,
     bottomHintText: String = "",
     bottomAvoidPadding: Dp = 0.dp,
     availableHeight: Dp = 480.dp
@@ -143,18 +165,52 @@ fun CourseGridView(
     val dashLineColor = if (lineWeightSolid) ScheduleGridDashSolid else ScheduleGridDashNormal
     val layouts = layoutCourseBlocks(courses)
     val visibleDays = resolveVisibleDayCount(courses, autoHideWeekend)
-    // 今日态强调色跟随主题预设（个性化设置 → 主题配色）
     val accent = MaterialTheme.colorScheme.primary
     val currentOnBlankDoubleTap by rememberUpdatedState(onBlankDoubleTap)
+    var eveningExpanded by remember(courses) { mutableStateOf(false) }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val baseSlotH = Personalize.rowHeightDp(rowHeightKey).dp
         val containerH = if (maxHeight.value.isFinite()) maxHeight else availableHeight
-        val usable = containerH - HEADER_H
-        val fitted = if (usable > 0.dp) usable / slotCount else baseSlotH
+        val canFoldQuick = slotCount > 8 && courses.none { it.endSection >= 9 }
+        val estVisibleCount = if (canFoldQuick && !eveningExpanded) 8 else slotCount
+        val estReserve = if (canFoldQuick && !eveningExpanded) 64.dp else 40.dp
+        val usable = (containerH - HEADER_H - estReserve).coerceAtLeast(0.dp)
+        val fitted = usable / estVisibleCount.coerceAtLeast(1)
         val slotH = maxOf(baseSlotH, fitted).coerceIn(SLOT_MIN, SLOT_MAX)
-        val slotHPx = with(LocalDensity.current) { slotH.toPx() }
+
+        val metrics = remember(timeSlots, courses, eveningExpanded, slotH) {
+            buildGridRowMetrics(
+                timeSlots = timeSlots,
+                weekCourses = courses,
+                eveningExpanded = eveningExpanded,
+                slotHeightDp = slotH.value,
+                gapHeightDp = 20f,
+                foldRowHeightDp = 44f
+            )
+        }
+        val courseStates = remember(courses, timeSlots, todayIndex, nowMinutes, isCurrentWeek) {
+            resolveCourseStates(
+                courses = courses,
+                timeSlots = timeSlots,
+                todayDayIndex = todayIndex,
+                nowMinutes = nowMinutes,
+                isCurrentWeek = isCurrentWeek
+            )
+        }
+        val timeline = remember(timeSlots, nowMinutes, metrics, isCurrentWeek, todayIndex) {
+            if (isCurrentWeek && todayIndex in 0 until visibleDays) {
+                resolveTimelinePosition(timeSlots, nowMinutes, metrics)
+            } else {
+                null
+            }
+        }
+        val gapAfterIndices = remember(metrics.breakGaps) {
+            metrics.breakGaps.map { it.afterSlotIndex }.toSet()
+        }
+        val dayGridHeightDp = metrics.foldRowTopDp ?: metrics.totalHeightDp
         val dashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f) }
+        val density = LocalDensity.current.density
 
         Column(modifier = Modifier.fillMaxSize()) {
             // ===== 顶部星期表头（吸顶不随网格滚动；无边框，今天列顶部圆角淡底 + 品牌色日期胶囊） =====
@@ -252,19 +308,102 @@ fun CourseGridView(
                 }
             }
 
-            // ===== 可滚动网格区（节次行 × 可见天列） =====
+            // ===== 可滚动网格区（节次栏 + 午休/晚饭分隔 + 晚课折叠 + 当前时间线 + 课程卡片） =====
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
             ) {
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    // 左侧节次栏（无边框；13sp 加粗节次号 + 8.5sp 等宽开始时间）
-                    Column(modifier = Modifier.width(SIDE_W)) {
-                        for (i in 0 until slotCount) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(metrics.totalHeightDp.dp)
+                ) {
+                    // 1. 底层：天列淡底 + 偶数节淡虚线 + 当前时间线（处于卡片下层，避免遮挡进行中卡片文字）
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(dayGridHeightDp.dp)
+                    ) {
+                        Spacer(modifier = Modifier.width(SIDE_W))
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                        ) {
+                            Row(modifier = Modifier.fillMaxSize()) {
+                                for (d in 0 until visibleDays) {
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight()
+                                            .padding(horizontal = 1.dp)
+                                            .background(
+                                                if (d == todayIndex) accent.copy(alpha = 0.06f)
+                                                else Color.Transparent
+                                            )
+                                    )
+                                }
+                            }
+
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                val strokePx = 1.dp.toPx()
+                                for (i in 1 until metrics.visibleSlotCount step 2) {
+                                    if (i < metrics.visibleSlotCount - 1 && i !in gapAfterIndices) {
+                                        val y = (metrics.slotTopDp[i] + metrics.slotHeightDp).dp.toPx()
+                                        drawLine(
+                                            color = dashLineColor,
+                                            start = Offset(0f, y),
+                                            end = Offset(size.width, y),
+                                            strokeWidth = strokePx,
+                                            pathEffect = dashEffect
+                                        )
+                                    }
+                                }
+                                if (timeline != null && todayIndex in 0 until visibleDays) {
+                                    val yPx = timeline.yDp.dp.toPx()
+                                    val colW = size.width / visibleDays
+                                    val todayLeft = colW * todayIndex
+                                    drawLine(
+                                        color = accent.copy(alpha = 0.45f),
+                                        start = Offset(0f, yPx),
+                                        end = Offset(size.width, yPx),
+                                        strokeWidth = 1.dp.toPx(),
+                                        pathEffect = dashEffect
+                                    )
+                                    drawLine(
+                                        color = accent,
+                                        start = Offset(todayLeft, yPx),
+                                        end = Offset(todayLeft + colW, yPx),
+                                        strokeWidth = 2.dp.toPx()
+                                    )
+                                    drawCircle(
+                                        color = accent.copy(alpha = 0.25f),
+                                        radius = 7.dp.toPx(),
+                                        center = Offset(todayLeft, yPx)
+                                    )
+                                    drawCircle(
+                                        color = accent,
+                                        radius = 4.dp.toPx(),
+                                        center = Offset(todayLeft, yPx)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // 2. 左侧节次栏 + 实时分钟标签
+                    Box(
+                        modifier = Modifier
+                            .width(SIDE_W)
+                            .fillMaxHeight()
+                    ) {
+                        for (i in 0 until metrics.visibleSlotCount) {
+                            val isActiveSlot = timeline?.activeSlotIndex == i
                             Box(
                                 modifier = Modifier
+                                    .offset(y = metrics.slotTopDp[i].dp)
                                     .fillMaxWidth()
                                     .height(slotH),
                                 contentAlignment = Alignment.Center
@@ -277,7 +416,7 @@ fun CourseGridView(
                                         text = "${i + 1}",
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = ScheduleTextPrimary,
+                                        color = if (isActiveSlot) accent else ScheduleTextPrimary,
                                         maxLines = 1
                                     )
                                     Text(
@@ -291,66 +430,133 @@ fun CourseGridView(
                                 }
                             }
                         }
+
+                        if (metrics.foldRowTopDp != null) {
+                            Box(
+                                modifier = Modifier
+                                    .offset(y = metrics.foldRowTopDp.dp)
+                                    .fillMaxWidth()
+                                    .height(metrics.foldRowHeightDp.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "晚",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = ScheduleTextTertiary
+                                )
+                            }
+                        }
+
+                        if (timeline != null) {
+                            val tagTopDp = (timeline.yDp - 8f).coerceIn(
+                                2f,
+                                (dayGridHeightDp - 16f).coerceAtLeast(2f)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .offset(x = 2.dp, y = tagTopDp.dp)
+                                    .width(30.dp)
+                                    .height(15.dp)
+                                    .clip(RoundedCornerShape(5.dp))
+                                    .background(accent),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = timeline.timeText,
+                                    fontSize = 8.5.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    lineHeight = 10.sp
+                                )
+                            }
+                        }
                     }
 
-                    // 5/7 天列（无竖线外框；仅偶数节下沿绘极淡虚线；今日整列 0.06 淡底）
+                    // 3. 午休 / 晚饭长课间分隔行
+                    for (gap in metrics.breakGaps) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .offset(y = gap.topDp.dp)
+                                .height(gap.heightDp.dp)
+                                .padding(horizontal = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(1.dp)
+                                    .background(ScheduleBreakLine)
+                            )
+                            Text(
+                                text = gap.label,
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = ScheduleTextTertiary,
+                                maxLines = 1
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(1.dp)
+                                    .background(ScheduleBreakLine)
+                            )
+                        }
+                    }
+
+                    // 4. 天列课程卡片 + 双击空白命中
                     Row(
                         modifier = Modifier
-                            .weight(1f)
-                            .height(slotH * slotCount)
-                            .drawBehind {
-                                val strokePx = 1.dp.toPx()
-                                for (i in 1 until slotCount step 2) {
-                                    if (i < slotCount - 1) {
-                                        val y = (i + 1) * slotHPx
-                                        drawLine(
-                                            color = dashLineColor,
-                                            start = Offset(0f, y),
-                                            end = Offset(size.width, y),
-                                            strokeWidth = strokePx,
-                                            pathEffect = dashEffect
-                                        )
-                                    }
-                                }
-                            }
+                            .fillMaxWidth()
+                            .height(dayGridHeightDp.dp)
                     ) {
+                        Spacer(modifier = Modifier.width(SIDE_W))
                         for (d in 0 until visibleDays) {
                             val dayLayouts = layouts.filter { it.columnIndex == d }
                             val latestDayLayouts by rememberUpdatedState(dayLayouts)
+                            val latestMetrics by rememberUpdatedState(metrics)
                             var colWidthPx by remember { mutableIntStateOf(0) }
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxHeight()
                                     .padding(horizontal = 1.dp)
-                                    .background(
-                                        if (d == todayIndex) accent.copy(alpha = 0.06f) else Color.Transparent
-                                    )
                                     .onSizeChanged { colWidthPx = it.width }
-                                    .pointerInput(slotHPx) {
+                                    .pointerInput(metrics, density) {
                                         detectTapGestures(
                                             onDoubleTap = { offset ->
-                                                val w = colWidthPx.toFloat()
-                                                val hitCourse = w > 0f && latestDayLayouts.any { layout ->
-                                                    val left = w * (layout.subColumnIndex.toFloat() / layout.subColumnCount)
-                                                    val right = left + w / layout.subColumnCount
-                                                    val top = slotHPx * (layout.course.startSection - 1)
-                                                    val bottom = top + slotHPx * layout.span
-                                                    offset.x in (left - 4f)..(right + 4f) &&
-                                                        offset.y in (top - 4f)..(bottom + 4f)
-                                                }
-                                                if (!hitCourse) {
+                                                if (isBlankDoubleTapPoint(
+                                                        xPx = offset.x,
+                                                        yPx = offset.y,
+                                                        colWidthPx = colWidthPx.toFloat(),
+                                                        dayLayouts = latestDayLayouts,
+                                                        metrics = latestMetrics,
+                                                        density = density
+                                                    )
+                                                ) {
                                                     currentOnBlankDoubleTap()
                                                 }
                                             }
                                         )
                                     }
                             ) {
-                                // 课程块（绝对定位由 BoxWithConstraints + offset 模拟）
                                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                                     for (layout in dayLayouts) {
-                                        val top = slotH * (layout.course.startSection - 1)
-                                        val height = slotH * layout.span
+                                        if (metrics.eveningFolded &&
+                                            layout.course.startSection > metrics.visibleSlotCount
+                                        ) {
+                                            continue
+                                        }
+                                        val (topDp, heightDp) = resolveCourseVerticalBoundsDp(
+                                            startSection = layout.course.startSection,
+                                            endSection = layout.course.endSection,
+                                            metrics = metrics
+                                        )
                                         val leftFrac = layout.subColumnIndex.toFloat() / layout.subColumnCount
                                         val widthFrac = 1f / layout.subColumnCount
                                         val colW = maxWidth * widthFrac
@@ -361,14 +567,64 @@ fun CourseGridView(
                                             hideTeacher = hideTeacher,
                                             teacherOnlyMode = teacherOnlyMode,
                                             cardStyle = cardStyle,
+                                            stateInfo = courseStates[layout.course.id]
+                                                ?: CourseStateInfo(CourseTimeState.UPCOMING),
+                                            accent = accent,
                                             modifier = Modifier
                                                 .offset(
                                                     x = maxWidth * leftFrac,
-                                                    y = top
+                                                    y = topDp.dp
                                                 )
                                                 .width(colW)
-                                                .height(height),
+                                                .height(heightDp.dp),
                                             onClick = { onCourseClick(layout.course) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // 5. 晚课 9-12 节折叠胶囊条
+                    if (metrics.foldRowTopDp != null) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .offset(y = metrics.foldRowTopDp.dp)
+                                .height(metrics.foldRowHeightDp.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Spacer(modifier = Modifier.width(SIDE_W))
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(horizontal = 4.dp, vertical = 4.dp)
+                                    .fillMaxHeight()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(ScheduleFoldPillBg)
+                                    .clickable { eveningExpanded = true },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Text(
+                                        text = "${metrics.eveningFoldStartSection}–${metrics.eveningFoldEndSection} 节 本周无课",
+                                        fontSize = 11.sp,
+                                        color = ScheduleTextSecondary,
+                                        maxLines = 1
+                                    )
+                                    Canvas(modifier = Modifier.size(10.dp)) {
+                                        val path = Path().apply {
+                                            moveTo(size.width * 0.15f, size.height * 0.32f)
+                                            lineTo(size.width * 0.5f, size.height * 0.70f)
+                                            lineTo(size.width * 0.85f, size.height * 0.32f)
+                                        }
+                                        drawPath(
+                                            path = path,
+                                            color = ScheduleTextSecondary,
+                                            style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round)
                                         )
                                     }
                                 }
@@ -377,8 +633,28 @@ fun CourseGridView(
                     }
                 }
 
+                if (metrics.canFoldEvening && eveningExpanded) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "收起 ${metrics.eveningFoldStartSection}–${metrics.eveningFoldEndSection} 节",
+                            fontSize = 11.sp,
+                            color = ScheduleTextSecondary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(ScheduleFoldPillBg)
+                                .clickable { eveningExpanded = false }
+                                .padding(horizontal = 12.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+
                 if (bottomHintText.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
                     Text(
                         text = bottomHintText,
                         fontSize = 11.sp,
@@ -394,7 +670,7 @@ fun CourseGridView(
     }
 }
 
-/** 单个课程块（支持柔和浅底/经典实色 + 标准/隐藏教师/仅看教师，字号与圆角跟随设置） */
+/** 单个课程块（支持柔和浅底/经典实色 + 已上完/进行中/下节状态视觉 + 标准/隐藏教师/仅看教师） */
 @Composable
 private fun CourseBlock(
     layout: CourseBlockLayout,
@@ -403,21 +679,56 @@ private fun CourseBlock(
     hideTeacher: Boolean,
     teacherOnlyMode: Boolean,
     cardStyle: String,
+    stateInfo: CourseStateInfo,
+    accent: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val course = layout.course
     val spec = courseColorSpecAt(course.colorIndex)
     val isSolid = Personalize.normalizeCardStyle(cardStyle) == Personalize.CARD_STYLE_SOLID
-    val bgColor = if (isSolid) spec.solid else spec.bg
-    val fgColor = if (isSolid) Color.White else spec.text
+    val isPast = stateInfo.state == CourseTimeState.PAST
+    val isOngoing = stateInfo.state == CourseTimeState.ONGOING
+    val isNext = stateInfo.state == CourseTimeState.NEXT
+
+    val bgColor = when {
+        isSolid -> spec.solid
+        isPast -> SchedulePastBg
+        isOngoing -> lerp(Color.White, spec.bar, 0.24f)
+        else -> spec.bg
+    }
+    val barColor = if (isPast) SchedulePastBar else spec.bar
+    val fgColor = when {
+        isSolid -> Color.White
+        isPast -> SchedulePastText
+        else -> spec.text
+    }
     val shape = RoundedCornerShape(cardRadiusDp.dp)
+    val cardAlpha = if (isSolid && isPast) 0.42f else if (!isSolid && isPast) 0.85f else 1f
+    val ongoingBorderColor = if (isSolid) Color.White.copy(alpha = 0.88f) else spec.bar
 
     Box(
         modifier = modifier
             .padding(2.dp)
+            .alpha(cardAlpha)
+            .then(
+                if (isOngoing) {
+                    Modifier.shadow(
+                        elevation = 6.dp,
+                        shape = shape,
+                        clip = false,
+                        ambientColor = spec.bar.copy(alpha = 0.35f),
+                        spotColor = spec.bar.copy(alpha = 0.35f)
+                    )
+                } else {
+                    Modifier
+                }
+            )
             .clip(shape)
             .background(bgColor, shape)
+            .then(
+                if (isOngoing) Modifier.border(1.5.dp, ongoingBorderColor, shape) else Modifier
+            )
             .clickable { onClick() }
     ) {
         if (!isSolid) {
@@ -426,8 +737,39 @@ private fun CourseBlock(
                     .align(Alignment.CenterStart)
                     .fillMaxHeight()
                     .width(3.5.dp)
-                    .background(spec.bar)
+                    .background(barColor)
             )
+        }
+
+        if (isOngoing) {
+            val pulse = rememberInfiniteTransition(label = "ongoingPulse")
+            val haloAlpha by pulse.animateFloat(
+                initialValue = 0.38f,
+                targetValue = 0.14f,
+                animationSpec = infiniteRepeatable(tween(1100), RepeatMode.Reverse),
+                label = "pulseHalo"
+            )
+            val dotColor = if (isSolid) Color.White else spec.bar
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 5.dp, end = 5.dp)
+                    .size(11.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(11.dp)
+                        .clip(CircleShape)
+                        .background(dotColor.copy(alpha = haloAlpha))
+                )
+                Box(
+                    modifier = Modifier
+                        .size(5.dp)
+                        .clip(CircleShape)
+                        .background(dotColor)
+                )
+            }
         }
 
         if (hideTeacher && teacherOnlyMode) {
@@ -440,7 +782,7 @@ private fun CourseBlock(
                         start = if (isSolid) 5.dp else 7.dp,
                         end = 4.dp,
                         top = 5.dp,
-                        bottom = 5.dp
+                        bottom = if (isOngoing) 7.dp else 5.dp
                     ),
                 contentAlignment = Alignment.Center
             ) {
@@ -473,20 +815,38 @@ private fun CourseBlock(
                         start = if (isSolid) 5.dp else 7.dp,
                         end = 4.dp,
                         top = 5.dp,
-                        bottom = 5.dp
+                        bottom = if (isOngoing) 7.dp else 5.dp
                     )
             ) {
                 Column(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
+                    if (isNext) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(accent)
+                                .padding(horizontal = 6.dp, vertical = 1.dp)
+                        ) {
+                            Text(
+                                text = "下节",
+                                fontSize = 8.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                maxLines = 1,
+                                lineHeight = 10.sp
+                            )
+                        }
+                    }
                     Text(
                         text = course.name,
                         fontSize = Personalize.scaleCourseFont(11.5f, fontScaleKey).sp,
                         fontWeight = FontWeight.Bold,
                         color = fgColor,
-                        maxLines = if (layout.span >= 2 && layout.subColumnCount < 2) 4
-                        else if (layout.span >= 2) 3 else 2,
+                        maxLines = if (layout.span >= 2 && layout.subColumnCount < 2) {
+                            if (isNext) 3 else 4
+                        } else if (layout.span >= 2) 3 else 2,
                         overflow = TextOverflow.Ellipsis,
                         lineHeight = Personalize.scaleCourseFont(13.5f, fontScaleKey).sp
                     )
@@ -546,6 +906,29 @@ private fun CourseBlock(
                         lineHeight = Personalize.scaleCourseFont(11f, fontScaleKey).sp
                     )
                 }
+            }
+        }
+
+        if (isOngoing) {
+            val trackColor = if (isSolid) Color.White.copy(alpha = 0.28f) else spec.bar.copy(alpha = 0.22f)
+            val fillColor = if (isSolid) Color.White else spec.bar
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(start = if (isSolid) 0.dp else 3.5.dp)
+                    .height(3.dp)
+                    .background(trackColor)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(stateInfo.progress.coerceIn(0.03f, 1f))
+                        .background(
+                            fillColor,
+                            RoundedCornerShape(topEnd = 2.dp, bottomEnd = 2.dp)
+                        )
+                )
             }
         }
     }

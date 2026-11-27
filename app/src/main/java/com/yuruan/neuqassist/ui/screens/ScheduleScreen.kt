@@ -36,6 +36,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,6 +45,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -85,7 +89,9 @@ import com.yuruan.neuqassist.ui.theme.SurfaceLight
 import com.yuruan.neuqassist.ui.theme.TextPrimary
 import com.yuruan.neuqassist.ui.theme.TextSecondary
 import com.yuruan.neuqassist.ui.theme.TextTertiary
+import java.util.Calendar
 import java.util.Date
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
@@ -137,6 +143,33 @@ fun ScheduleScreen(
     LaunchedEffect(hideTeacher) {
         if (!hideTeacher) teacherOnlyMode = false
     }
+
+    // 整分钟计时器（仅课表页处于前台 RESUMED 时运行，切后台或离页即停）
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var isResumed by remember { mutableStateOf(true) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> isResumed = true
+                Lifecycle.Event.ON_PAUSE -> isResumed = false
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    var clockSnapshot by remember { mutableStateOf(currentClockSnapshot()) }
+    LaunchedEffect(isResumed) {
+        if (!isResumed) return@LaunchedEffect
+        while (true) {
+            clockSnapshot = currentClockSnapshot()
+            val nowMs = System.currentTimeMillis()
+            val waitMs = (60_000L - (nowMs % 60_000L)) + 50L
+            delay(waitMs)
+        }
+    }
+    val liveNowMinutes = clockSnapshot.first
+    val liveTodayDayIndex = clockSnapshot.second
 
     val maxWeek = ScheduleViewUtil.MAX_WEEK
     val pagerState = rememberPagerState(
@@ -417,11 +450,12 @@ fun ScheduleScreen(
                 val pageMonthLabel = remember(termStartDate, pageWeek) {
                     ScheduleViewUtil.monthLabel(termStartDate, pageWeek)
                 }
-                val pageTodayIndex = if (pageWeek == realWeek) todayDayIndex else -1
+                val isCurrentWeekPage = pageWeek == realWeek
+                val pageTodayIndex = if (isCurrentWeekPage) liveTodayDayIndex else -1
                 val pageHolidays = remember(termStartDate, pageWeek, holidayVersion) {
                     weekHolidayFlags(pageWeek)
                 }
-                val hintText = if (pageWeek == realWeek) {
+                val hintText = if (isCurrentWeekPage) {
                     "提示：左右滑动可切换周次；查看其他周时双击空白处回到本周"
                 } else {
                     "第${pageWeek}周（非本周）· 左右滑动切周，点击「回到本周」或双击空白处返回"
@@ -436,12 +470,14 @@ fun ScheduleScreen(
                     workFlags = pageHolidays.workFlags,
                     lineWeightSolid = lineWeightSolid,
                     fontScaleKey = fontScaleKey,
+                    cardStyle = cardStyle,
                     cardRadiusDp = cardRadiusDp,
                     rowHeightKey = rowHeightKey,
                     autoHideWeekend = autoHideWeekend,
                     hideTeacher = hideTeacher,
                     teacherOnlyMode = teacherOnlyMode,
-                    cardStyle = cardStyle,
+                    nowMinutes = liveNowMinutes,
+                    isCurrentWeek = isCurrentWeekPage,
                     bottomHintText = hintText,
                     bottomAvoidPadding = bottomAvoidPadding,
                     onCourseClick = onCourseClick,
@@ -645,6 +681,14 @@ private fun PreviewRow(label: String, value: String) {
 
 private fun dayChar(day: Int): String =
     if (day in 1..7) listOf("一", "二", "三", "四", "五", "六", "日")[day - 1] else "?"
+
+private fun currentClockSnapshot(): Pair<Int, Int> {
+    val cal = Calendar.getInstance()
+    val nowMinutes = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+    val w = cal.get(Calendar.DAY_OF_WEEK)
+    val dayIdx = if (w == Calendar.SUNDAY) 6 else w - Calendar.MONDAY
+    return nowMinutes to dayIdx
+}
 
 /** 生成周次文本摘要（识别全学期/单周/双周/单次/连续区间） */
 fun weeksText(weeks: List<Int>, currentWeek: Int = -1): String {
