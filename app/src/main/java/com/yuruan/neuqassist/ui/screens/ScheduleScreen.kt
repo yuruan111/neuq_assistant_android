@@ -458,6 +458,7 @@ fun ScheduleScreen(
                     ScheduleViewUtil.monthLabel(termStartDate, pageWeek)
                 }
                 val isCurrentWeekPage = pageWeek == realWeek
+                val isPastWeekPage = pageWeek < realWeek
                 val pageTodayIndex = if (isCurrentWeekPage) liveTodayDayIndex else -1
                 val pageHolidays = remember(termStartDate, pageWeek, holidayVersion) {
                     weekHolidayFlags(pageWeek)
@@ -485,6 +486,7 @@ fun ScheduleScreen(
                     teacherOnlyMode = teacherOnlyMode,
                     nowMinutes = liveNowMinutes,
                     isCurrentWeek = isCurrentWeekPage,
+                    isPastWeek = isPastWeekPage,
                     bottomHintText = hintText,
                     bottomAvoidPadding = bottomAvoidPadding,
                     onCourseClick = onCourseClick,

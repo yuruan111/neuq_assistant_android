@@ -138,9 +138,20 @@ class ScheduleGridLayoutTest {
             course("thu", 4, 1, 2)           // 周四 08:00-09:35
         )
 
-        // 非本周：全部 UPCOMING
+        // 非本周（未来周）：全部 UPCOMING
         val nonCurrent = resolveCourseStates(list, NEUQ_TIME_SLOTS, todayDayIndex = 1, nowMinutes = 14 * 60 + 20, isCurrentWeek = false)
         assertTrue(nonCurrent.values.all { it.state == CourseTimeState.UPCOMING })
+
+        // 先前周（isPastWeek = true）：全部 PAST
+        val priorWeek = resolveCourseStates(
+            list,
+            NEUQ_TIME_SLOTS,
+            todayDayIndex = -1,
+            nowMinutes = 14 * 60 + 20,
+            isCurrentWeek = false,
+            isPastWeek = true
+        )
+        assertTrue(priorWeek.values.all { it.state == CourseTimeState.PAST })
 
         // 周二 07:59（课前 1 分钟）：mon 已上完，tue_am 为 NEXT
         val beforeFirst = resolveCourseStates(list, NEUQ_TIME_SLOTS, todayDayIndex = 1, nowMinutes = 7 * 60 + 59, isCurrentWeek = true)
@@ -200,6 +211,12 @@ class ScheduleGridLayoutTest {
         assertNotNull(lunchMid)
         assertEquals(250f, lunchMid!!.yDp, 0.01f)
         assertEquals(-1, lunchMid.activeSlotIndex)
+
+        // 折叠晚课且恰好到第 8 节结束 (17:40) → 贴在可见底部，activeSlotIndex == -1
+        val atLastEnd = resolveTimelinePosition(NEUQ_TIME_SLOTS, 17 * 60 + 40, metricsFolded)
+        assertNotNull(atLastEnd)
+        assertEquals(metricsFolded.slotTopDp[7] + metricsFolded.slotHeightDp, atLastEnd!!.yDp, 0.01f)
+        assertEquals(-1, atLastEnd.activeSlotIndex)
 
         // 折叠晚课且当前 18:00（已过第 8 节结束 17:40）→ null
         assertNull(resolveTimelinePosition(NEUQ_TIME_SLOTS, 18 * 60, metricsFolded))

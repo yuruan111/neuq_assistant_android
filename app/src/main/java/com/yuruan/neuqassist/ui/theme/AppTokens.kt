@@ -1,5 +1,6 @@
 package com.yuruan.neuqassist.ui.theme
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -70,3 +71,16 @@ internal fun computeBackdropOverlayAlphas(
 
 /** AGSL 边缘菲涅尔补光强度（深色模式减半，避免暗底边缘高光过曝） */
 internal fun glassFresnelGain(isDark: Boolean): Float = if (isDark) 0.04f else 0.08f
+
+/** 按 Rec.709 亮度对颜色进行去饱和度（保留原色相与透明度，0f=纯灰，1f=原色） */
+internal fun desaturateColor(color: Color, saturationFactor: Float): Color {
+    val f = saturationFactor.coerceIn(0f, 1f)
+    if (f >= 0.999f) return color
+    val luma = 0.2126f * color.red + 0.7152f * color.green + 0.0722f * color.blue
+    return Color(
+        red = (luma + (color.red - luma) * f).coerceIn(0f, 1f),
+        green = (luma + (color.green - luma) * f).coerceIn(0f, 1f),
+        blue = (luma + (color.blue - luma) * f).coerceIn(0f, 1f),
+        alpha = color.alpha
+    )
+}

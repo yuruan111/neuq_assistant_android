@@ -71,6 +71,7 @@ import com.yuruan.neuqassist.data.layoutCourseBlocks
 import com.yuruan.neuqassist.data.splitCoursePlace
 import com.yuruan.neuqassist.ui.theme.LocalAppColors
 import com.yuruan.neuqassist.ui.theme.courseColorSpecAt
+import com.yuruan.neuqassist.ui.theme.desaturateColor
 
 /**
  * 周课表网格视图 —— 移植自 HarmonyOS 端 views/CourseGridView.ets
@@ -145,6 +146,7 @@ fun CourseGridView(
     cardStyle: String = Personalize.DEFAULT_CARD_STYLE,
     nowMinutes: Int = -1,
     isCurrentWeek: Boolean = false,
+    isPastWeek: Boolean = false,
     bottomHintText: String = "",
     bottomAvoidPadding: Dp = 0.dp,
     availableHeight: Dp = 480.dp
@@ -179,17 +181,18 @@ fun CourseGridView(
                 foldRowHeightDp = 44f
             )
         }
-        val courseStates = remember(courses, timeSlots, todayIndex, nowMinutes, isCurrentWeek) {
+        val courseStates = remember(courses, timeSlots, todayIndex, nowMinutes, isCurrentWeek, isPastWeek) {
             resolveCourseStates(
                 courses = courses,
                 timeSlots = timeSlots,
                 todayDayIndex = todayIndex,
                 nowMinutes = nowMinutes,
-                isCurrentWeek = isCurrentWeek
+                isCurrentWeek = isCurrentWeek,
+                isPastWeek = isPastWeek
             )
         }
         val timeline = remember(timeSlots, nowMinutes, metrics, isCurrentWeek, todayIndex) {
-            if (isCurrentWeek && todayIndex in 0 until visibleDays) {
+            if (isCurrentWeek && todayIndex in 0..6) {
                 resolveTimelinePosition(timeSlots, nowMinutes, metrics)
             } else {
                 null
@@ -351,32 +354,14 @@ fun CourseGridView(
                                         )
                                     }
                                 }
-                                if (timeline != null && todayIndex in 0 until visibleDays) {
-                                    val yPx = timeline.yDp.dp.toPx()
-                                    val colW = size.width / visibleDays
-                                    val todayLeft = colW * todayIndex
+                                if (timeline != null) {
+                                    val yPx = timeline.yDp.dp.toPx().coerceIn(0f, size.height)
                                     drawLine(
                                         color = accent.copy(alpha = 0.45f),
                                         start = Offset(0f, yPx),
                                         end = Offset(size.width, yPx),
                                         strokeWidth = 1.dp.toPx(),
                                         pathEffect = dashEffect
-                                    )
-                                    drawLine(
-                                        color = accent,
-                                        start = Offset(todayLeft, yPx),
-                                        end = Offset(todayLeft + colW, yPx),
-                                        strokeWidth = 2.dp.toPx()
-                                    )
-                                    drawCircle(
-                                        color = accent.copy(alpha = 0.25f),
-                                        radius = 7.dp.toPx(),
-                                        center = Offset(todayLeft, yPx)
-                                    )
-                                    drawCircle(
-                                        color = accent,
-                                        radius = 4.dp.toPx(),
-                                        center = Offset(todayLeft, yPx)
                                     )
                                 }
                             }
@@ -391,6 +376,7 @@ fun CourseGridView(
                     ) {
                         for (i in 0 until metrics.visibleSlotCount) {
                             val isActiveSlot = timeline?.activeSlotIndex == i
+                            val activeTimeText = if (isActiveSlot) timeline?.timeText else null
                             Box(
                                 modifier = Modifier
                                     .offset(y = metrics.slotTopDp[i].dp)
@@ -409,14 +395,35 @@ fun CourseGridView(
                                         color = if (isActiveSlot) accent else colors.textPrimary,
                                         maxLines = 1
                                     )
-                                    Text(
-                                        text = timeSlots.getOrNull(i)?.startTime ?: "",
-                                        fontSize = 8.5.sp,
-                                        fontFamily = FontFamily.Monospace,
-                                        color = colors.textTertiary,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
+                                    if (activeTimeText != null) {
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(5.dp))
+                                                .background(accent)
+                                                .padding(horizontal = 3.dp, vertical = 1.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = activeTimeText,
+                                                fontSize = 8.5.sp,
+                                                fontFamily = FontFamily.Monospace,
+                                                fontWeight = FontWeight.Bold,
+                                                color = colors.textOnAccent,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                lineHeight = 10.sp
+                                            )
+                                        }
+                                    } else {
+                                        Text(
+                                            text = timeSlots.getOrNull(i)?.startTime ?: "",
+                                            fontSize = 8.5.sp,
+                                            fontFamily = FontFamily.Monospace,
+                                            color = colors.textTertiary,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -438,10 +445,10 @@ fun CourseGridView(
                             }
                         }
 
-                        if (timeline != null) {
+                        if (timeline != null && timeline.activeSlotIndex < 0) {
                             val tagTopDp = (timeline.yDp - 8f).coerceIn(
                                 2f,
-                                (dayGridHeightDp - 16f).coerceAtLeast(2f)
+                                (dayGridHeightDp - 17f).coerceAtLeast(2f)
                             )
                             Box(
                                 modifier = Modifier
@@ -575,6 +582,65 @@ fun CourseGridView(
                         }
                     }
 
+                    // 4.5. 当前时间今日列实线与发光圆点（位于课程块之上，不拦截触摸）
+                    if (timeline != null && todayIndex in 0..6) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(dayGridHeightDp.dp)
+                        ) {
+                            Spacer(modifier = Modifier.width(SIDE_W))
+                            Canvas(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                            ) {
+                                val yPx = timeline.yDp.dp.toPx().coerceIn(0f, size.height)
+                                if (todayIndex in 0 until visibleDays) {
+                                    val colW = size.width / visibleDays
+                                    val todayLeft = colW * todayIndex
+                                    drawLine(
+                                        color = accent,
+                                        start = Offset(todayLeft, yPx),
+                                        end = Offset(todayLeft + colW, yPx),
+                                        strokeWidth = 2.dp.toPx()
+                                    )
+                                    drawCircle(
+                                        color = accent.copy(alpha = 0.25f),
+                                        radius = 7.dp.toPx(),
+                                        center = Offset(todayLeft, yPx)
+                                    )
+                                    drawCircle(
+                                        color = accent,
+                                        radius = 4.dp.toPx(),
+                                        center = Offset(todayLeft, yPx)
+                                    )
+                                } else {
+                                    // 周末无课自动隐藏时，在右侧边缘绘出短实线与发光圆点保证时间指针可见
+                                    val endX = size.width
+                                    val startX = (endX - 12.dp.toPx()).coerceAtLeast(0f)
+                                    val dotX = (endX - 5.dp.toPx()).coerceAtLeast(0f)
+                                    drawLine(
+                                        color = accent,
+                                        start = Offset(startX, yPx),
+                                        end = Offset(endX, yPx),
+                                        strokeWidth = 2.dp.toPx()
+                                    )
+                                    drawCircle(
+                                        color = accent.copy(alpha = 0.25f),
+                                        radius = 7.dp.toPx(),
+                                        center = Offset(dotX, yPx)
+                                    )
+                                    drawCircle(
+                                        color = accent,
+                                        radius = 4.dp.toPx(),
+                                        center = Offset(dotX, yPx)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     // 5. 晚课 9-12 节折叠胶囊条
                     if (metrics.foldRowTopDp != null) {
                         Row(
@@ -683,19 +749,24 @@ private fun CourseBlock(
     val isNext = stateInfo.state == CourseTimeState.NEXT
 
     val bgColor = when {
+        isSolid && isPast -> desaturateColor(spec.solid, 0.24f)
         isSolid -> spec.solid
-        isPast -> colors.pastBg
+        isPast -> desaturateColor(spec.bg, 0.22f)
         isOngoing -> spec.ongoingBg
         else -> spec.bg
     }
-    val barColor = if (isPast) colors.pastBar else spec.bar
+    val barColor = if (isPast) desaturateColor(spec.bar, 0.24f) else spec.bar
     val fgColor = when {
         isSolid -> colors.textOnAccent
-        isPast -> colors.pastText
+        isPast -> desaturateColor(spec.text, 0.24f)
         else -> spec.text
     }
     val shape = RoundedCornerShape(cardRadiusDp.dp)
-    val cardAlpha = if (isSolid && isPast) 0.42f else if (!isSolid && isPast) 0.85f else 1f
+    val cardAlpha = when {
+        isSolid && isPast -> 0.48f
+        isPast -> if (colors.isDark) 0.56f else 0.52f
+        else -> 1f
+    }
     val ongoingBorderColor = if (isSolid) colors.textOnAccent.copy(alpha = 0.88f) else spec.bar
 
     Box(

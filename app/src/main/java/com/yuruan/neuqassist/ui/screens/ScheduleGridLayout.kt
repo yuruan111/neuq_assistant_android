@@ -169,8 +169,9 @@ internal fun isBlankDoubleTapPoint(
 }
 
 /**
- * 判定本周课程时间状态：
- * - 非本周全部为 UPCOMING；
+ * 判定课表课程时间状态：
+ * - 先前周（isPastWeek == true）：全部 PAST；
+ * - 未来周（!isCurrentWeek）：全部 UPCOMING；
  * - 本周：已结束 → PAST；正在上 → ONGOING + 进度；剩余最早开课（含同时开始的并排课）→ NEXT。
  */
 internal fun resolveCourseStates(
@@ -178,10 +179,17 @@ internal fun resolveCourseStates(
     timeSlots: List<TimeSlot>,
     todayDayIndex: Int,
     nowMinutes: Int,
-    isCurrentWeek: Boolean
+    isCurrentWeek: Boolean,
+    isPastWeek: Boolean = false
 ): Map<String, CourseStateInfo> {
     if (courses.isEmpty()) return emptyMap()
     val result = HashMap<String, CourseStateInfo>(courses.size)
+    if (isPastWeek) {
+        for (c in courses) {
+            result[c.id] = CourseStateInfo(CourseTimeState.PAST)
+        }
+        return result
+    }
     if (!isCurrentWeek || todayDayIndex !in 0..6 || nowMinutes < 0 || timeSlots.isEmpty()) {
         for (c in courses) {
             result[c.id] = CourseStateInfo(CourseTimeState.UPCOMING)
@@ -270,7 +278,7 @@ internal fun resolveTimelinePosition(
 
     val firstStart = intervals.first().first
     val lastEnd = intervals.last().second
-    if (nowMinutes < firstStart || nowMinutes >= lastEnd) return null
+    if (nowMinutes < firstStart || nowMinutes > lastEnd) return null
 
     val label = ScheduleViewUtil.fromMinutes(nowMinutes)
     for (i in 0 until count) {
@@ -293,6 +301,10 @@ internal fun resolveTimelinePosition(
                 return TimelinePosition(yDp = yDp, activeSlotIndex = -1, timeText = label)
             }
         }
+    }
+    if (nowMinutes == lastEnd) {
+        val lastBottom = metrics.slotTopDp[count - 1] + metrics.slotHeightDp
+        return TimelinePosition(yDp = lastBottom, activeSlotIndex = -1, timeText = label)
     }
     return null
 }

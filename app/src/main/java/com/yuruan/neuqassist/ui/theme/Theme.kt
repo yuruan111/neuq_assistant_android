@@ -206,26 +206,26 @@ data class CourseColorSpec(
  *  0 珊瑚橙 / 1 柔粉 / 2 青碧 / 3 晴蓝 / 4 柔紫 / 5 琥珀 / 6 青绿 / 7 浅绯
  */
 val CourseColorsLight: List<CourseColorSpec> = listOf(
-    CourseColorSpec(bar = Color(0xFFE36B4B), bg = Color(0x26E36B4B), text = Color(0xFF963822), solid = Color(0xFFF09A3E), ongoingBg = Color(0xFFF8DBD4)),
-    CourseColorSpec(bar = Color(0xFFD85E8F), bg = Color(0x26D85E8F), text = Color(0xFF8C2752), solid = Color(0xFFEE6E9F), ongoingBg = Color(0xFFF6D8E4)),
-    CourseColorSpec(bar = Color(0xFF2E9E8C), bg = Color(0x262E9E8C), text = Color(0xFF1A5E53), solid = Color(0xFF3FB39B), ongoingBg = Color(0xFFCDE8E3)),
-    CourseColorSpec(bar = Color(0xFF4A7BD0), bg = Color(0x264A7BD0), text = Color(0xFF2A4F8F), solid = Color(0xFF5B9BE0), ongoingBg = Color(0xFFD4DFF4)),
-    CourseColorSpec(bar = Color(0xFF8264CC), bg = Color(0x268264CC), text = Color(0xFF4B328A), solid = Color(0xFF9B7FDF), ongoingBg = Color(0xFFE1DAF3)),
-    CourseColorSpec(bar = Color(0xFFD3962A), bg = Color(0x2BD3962A), text = Color(0xFF80550C), solid = Color(0xFFD9A83F), ongoingBg = Color(0xFFF4E6CC)),
-    CourseColorSpec(bar = Color(0xFF3E9B6E), bg = Color(0x263E9B6E), text = Color(0xFF21614A), solid = Color(0xFF68BE7D), ongoingBg = Color(0xFFD3EBDD)),
-    CourseColorSpec(bar = Color(0xFFD45858), bg = Color(0x26D45858), text = Color(0xFF8A2828), solid = Color(0xFFE57373), ongoingBg = Color(0xFFF5D7D7))
+    CourseColorSpec(bar = Color(0xFFEF5E38), bg = Color(0x40EF5E38), text = Color(0xFF8C2A12), solid = Color(0xFFF09A3E), ongoingBg = Color(0xFFFAD3C7)),
+    CourseColorSpec(bar = Color(0xFFE54D8A), bg = Color(0x40E54D8A), text = Color(0xFF851D4A), solid = Color(0xFFEE6E9F), ongoingBg = Color(0xFFF9CFE0)),
+    CourseColorSpec(bar = Color(0xFF1FA692), bg = Color(0x401FA692), text = Color(0xFF10544A), solid = Color(0xFF3FB39B), ongoingBg = Color(0xFFC2EAE3)),
+    CourseColorSpec(bar = Color(0xFF3A74E0), bg = Color(0x403A74E0), text = Color(0xFF1D4187), solid = Color(0xFF5B9BE0), ongoingBg = Color(0xFFC9DCFA)),
+    CourseColorSpec(bar = Color(0xFF7D59D9), bg = Color(0x407D59D9), text = Color(0xFF422585), solid = Color(0xFF9B7FDF), ongoingBg = Color(0xFFDCD1F8)),
+    CourseColorSpec(bar = Color(0xFFDB9214), bg = Color(0x45DB9214), text = Color(0xFF754904), solid = Color(0xFFD9A83F), ongoingBg = Color(0xFFF7E1B5)),
+    CourseColorSpec(bar = Color(0xFF2AA368), bg = Color(0x402AA368), text = Color(0xFF15573C), solid = Color(0xFF68BE7D), ongoingBg = Color(0xFFC5EBDA)),
+    CourseColorSpec(bar = Color(0xFFE04848), bg = Color(0x40E04848), text = Color(0xFF821C1C), solid = Color(0xFFE57373), ongoingBg = Color(0xFFF8CCCC))
 )
 
-/** 8 组深色课程配色（对齐 mockup_dark.png 与 mockup.html body.dark，~24-26% 半透明底 + 高亮同色文字 + 深色进行中实底） */
+/** 8 组深色课程配色（提升未上/未来周彩度，保留高对比浅亮文字与深色进行中实底） */
 val CourseColorsDark: List<CourseColorSpec> = listOf(
-    CourseColorSpec(bar = Color(0xFFF08062), bg = Color(0x42F08062), text = Color(0xFFF8C8B9), solid = Color(0xFFF09A3E), ongoingBg = Color(0xFF4A2B24)),
-    CourseColorSpec(bar = Color(0xFFEB7AA8), bg = Color(0x42EB7AA8), text = Color(0xFFF7C4DA), solid = Color(0xFFEE6E9F), ongoingBg = Color(0xFF472638)),
-    CourseColorSpec(bar = Color(0xFF42BBAE), bg = Color(0x3D42BBAE), text = Color(0xFFB5EAE0), solid = Color(0xFF3FB39B), ongoingBg = Color(0xFF204540)),
-    CourseColorSpec(bar = Color(0xFF6291E2), bg = Color(0x3D6291E2), text = Color(0xFFBFD3F7), solid = Color(0xFF5B9BE0), ongoingBg = Color(0xFF263957)),
-    CourseColorSpec(bar = Color(0xFF9F84E3), bg = Color(0x3D9F84E3), text = Color(0xFFD6C8F7), solid = Color(0xFF9B7FDF), ongoingBg = Color(0xFF382D54)),
-    CourseColorSpec(bar = Color(0xFFE2AA46), bg = Color(0x42E2AA46), text = Color(0xFFF3D9A6), solid = Color(0xFFD9A83F), ongoingBg = Color(0xFF4A3A20)),
-    CourseColorSpec(bar = Color(0xFF54B484), bg = Color(0x3D54B484), text = Color(0xFFBDE8D1), solid = Color(0xFF68BE7D), ongoingBg = Color(0xFF2B4A3E)),
-    CourseColorSpec(bar = Color(0xFFE87474), bg = Color(0x42E87474), text = Color(0xFFF7C2C2), solid = Color(0xFFE57373), ongoingBg = Color(0xFF4A272B))
+    CourseColorSpec(bar = Color(0xFFF78363), bg = Color(0x57F78363), text = Color(0xFFFBD1C4), solid = Color(0xFFF09A3E), ongoingBg = Color(0xFF542E25)),
+    CourseColorSpec(bar = Color(0xFFF279AB), bg = Color(0x57F279AB), text = Color(0xFFFCCDE1), solid = Color(0xFFEE6E9F), ongoingBg = Color(0xFF52283E)),
+    CourseColorSpec(bar = Color(0xFF3BC9B9), bg = Color(0x543BC9B9), text = Color(0xFFBCF2E8), solid = Color(0xFF3FB39B), ongoingBg = Color(0xFF1F4C46)),
+    CourseColorSpec(bar = Color(0xFF6498F0), bg = Color(0x546498F0), text = Color(0xFFC8DCFA), solid = Color(0xFF5B9BE0), ongoingBg = Color(0xFF263E63)),
+    CourseColorSpec(bar = Color(0xFFA687F0), bg = Color(0x54A687F0), text = Color(0xFFDFD2FA), solid = Color(0xFF9B7FDF), ongoingBg = Color(0xFF3D305E)),
+    CourseColorSpec(bar = Color(0xFFEBB044), bg = Color(0x59EBB044), text = Color(0xFFF7E0B2), solid = Color(0xFFD9A83F), ongoingBg = Color(0xFF544121)),
+    CourseColorSpec(bar = Color(0xFF52C28B), bg = Color(0x5452C28B), text = Color(0xFFC4F0DA), solid = Color(0xFF68BE7D), ongoingBg = Color(0xFF295242)),
+    CourseColorSpec(bar = Color(0xFFF07373), bg = Color(0x57F07373), text = Color(0xFFFCCBCB), solid = Color(0xFFE57373), ongoingBg = Color(0xFF54292E))
 )
 
 /** 兼容引用（默认指向浅色组） */

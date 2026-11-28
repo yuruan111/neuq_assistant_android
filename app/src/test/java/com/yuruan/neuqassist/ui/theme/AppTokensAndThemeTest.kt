@@ -72,11 +72,52 @@ class AppTokensAndThemeTest {
         assertTrue(contrastRatio(LightAppColors.textSecondary, LightAppColors.sheetBg) >= 4.5)
         assertTrue(contrastRatio(DarkAppColors.textSecondary, DarkAppColors.sheetBg) >= 4.5)
 
-        // Dark ongoing course card text vs opaque ongoing card background >= 4.5:1
-        CourseColorsDark.forEachIndexed { idx, spec ->
-            val ratio = contrastRatio(spec.text, spec.ongoingBg)
-            assertTrue("dark course[$idx] ongoing contrast=$ratio", ratio >= 4.5)
+        // Light normal & ongoing course card text vs background >= 4.5:1
+        val lightPanelBase = Color(0xFFF5F3F8)
+        CourseColorsLight.forEachIndexed { idx, spec ->
+            val blendedBg = compositeOver(spec.bg, lightPanelBase)
+            val normalRatio = contrastRatio(spec.text, blendedBg)
+            val ongoingRatio = contrastRatio(spec.text, spec.ongoingBg)
+            assertTrue("light course[$idx] normal contrast=$normalRatio", normalRatio >= 4.5)
+            assertTrue("light course[$idx] ongoing contrast=$ongoingRatio", ongoingRatio >= 4.5)
         }
+
+        // Dark normal & ongoing course card text vs background >= 4.5:1
+        val darkPanelBase = Color(0xFF1B1D27)
+        CourseColorsDark.forEachIndexed { idx, spec ->
+            val blendedBg = compositeOver(spec.bg, darkPanelBase)
+            val normalRatio = contrastRatio(spec.text, blendedBg)
+            val ongoingRatio = contrastRatio(spec.text, spec.ongoingBg)
+            assertTrue("dark course[$idx] normal contrast=$normalRatio", normalRatio >= 4.5)
+            assertTrue("dark course[$idx] ongoing contrast=$ongoingRatio", ongoingRatio >= 4.5)
+        }
+    }
+
+    @Test
+    fun desaturateColorPreservesAlphaAndReducesChroma() {
+        val src = Color(0xCCEF5E38)
+        assertEquals(src, desaturateColor(src, 1.0f))
+
+        val gray = desaturateColor(src, 0.0f)
+        assertEquals(src.alpha, gray.alpha, 0.001f)
+        assertEquals(gray.red, gray.green, 0.001f)
+        assertEquals(gray.green, gray.blue, 0.001f)
+
+        val muted = desaturateColor(src, 0.24f)
+        assertEquals(src.alpha, muted.alpha, 0.001f)
+        val origSpread = src.red - src.blue
+        val mutedSpread = muted.red - muted.blue
+        assertTrue(mutedSpread > 0f && mutedSpread < origSpread * 0.30f)
+    }
+
+    private fun compositeOver(fg: Color, bg: Color): Color {
+        val a = fg.alpha
+        return Color(
+            red = fg.red * a + bg.red * (1f - a),
+            green = fg.green * a + bg.green * (1f - a),
+            blue = fg.blue * a + bg.blue * (1f - a),
+            alpha = 1f
+        )
     }
 
     private fun contrastRatio(fg: Color, bg: Color): Double {
