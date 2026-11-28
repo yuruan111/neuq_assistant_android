@@ -101,11 +101,12 @@ import com.yuruan.neuqassist.ui.screens.TimeSlotsDialog
 import com.yuruan.neuqassist.ui.screens.WebLoginPage
 import com.yuruan.neuqassist.ui.screens.XiaoQinScreen
 import com.yuruan.neuqassist.ui.screens.weeksText
+import com.yuruan.neuqassist.ui.theme.AppFontSize
+import com.yuruan.neuqassist.ui.theme.AppRadius
+import com.yuruan.neuqassist.ui.theme.LocalAppColors
 import com.yuruan.neuqassist.ui.theme.NEUQTheme
-import com.yuruan.neuqassist.ui.theme.ScheduleOverlayBottom
-import com.yuruan.neuqassist.ui.theme.ScheduleOverlayTop
-import com.yuruan.neuqassist.ui.theme.ScheduleTextSecondary
 import com.yuruan.neuqassist.ui.theme.TextPrimary
+import com.yuruan.neuqassist.ui.theme.computeBackdropOverlayAlphas
 import java.util.Calendar
 
 /**
@@ -137,10 +138,32 @@ class MainActivity : ComponentActivity() {
             // 主题强调色由个性化设置驱动（对应 hap AppStorage 的 themePrimary）：
             // 切换预设时整个 setContent 重组，底栏选中态 / 按钮 / 滑块 / 课表今日态全部联动
             val vm: MainViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
-            NEUQTheme(primary = vm.themePrimary) {
+            val darkTheme = false // A5 放开随系统自动切换深色模式
+            NEUQTheme(darkTheme = darkTheme, primary = vm.themePrimary) {
+                DisposableEffect(darkTheme) {
+                    enableEdgeToEdge(
+                        statusBarStyle = if (darkTheme) {
+                            SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                        } else {
+                            SystemBarStyle.light(
+                                android.graphics.Color.TRANSPARENT,
+                                android.graphics.Color.TRANSPARENT
+                            )
+                        },
+                        navigationBarStyle = if (darkTheme) {
+                            SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                        } else {
+                            SystemBarStyle.light(
+                                android.graphics.Color.TRANSPARENT,
+                                android.graphics.Color.TRANSPARENT
+                            )
+                        }
+                    )
+                    onDispose {}
+                }
                 Surface(
                     modifier = Modifier.fillMaxSize(),
-                    color = Color(0xFFF2F3F5)
+                    color = LocalAppColors.current.pageFallback
                 ) {
                     MainScreen(
                         onExitApp = { finish() },
@@ -417,10 +440,11 @@ fun MainScreen(
         }
     }
 
+    val colors = LocalAppColors.current
     val liveGlassEnabled = Build.VERSION.SDK_INT >= 31
     val wallpaperBackdrop = rememberLiquidGlassBackdrop()
     val contentBackdrop = rememberLiquidGlassBackdrop()
-    LaunchedEffect(vm.bgEnabled, vm.bgDim, vm.bgImagePath, vm.bgVersion) {
+    LaunchedEffect(vm.bgEnabled, vm.bgDim, vm.bgImagePath, vm.bgVersion, colors.isDark) {
         wallpaperBackdrop.version++
         contentBackdrop.version++
     }
@@ -549,6 +573,7 @@ fun MainScreen(
                     },
                     onLogout = { vm.logout() },
                     onOpenCalendar = { showCalendarPdf = true },
+                    wallpaperBackdrop = if (liveGlassEnabled) wallpaperBackdrop else null,
                     bottomAvoidPadding = dockBottomAvoidDp
                 )
             }
@@ -889,11 +914,11 @@ fun MainScreen(
                     .padding(bottom = 92.dp),
                 contentAlignment = Alignment.BottomCenter
             ) {
-                Surface(color = Color(0xCC000000), shape = RoundedCornerShape(8.dp)) {
+                Surface(color = colors.toastBg, shape = RoundedCornerShape(AppRadius.Sm)) {
                     Text(
                         text = toastMsg,
-                        fontSize = 13.sp,
-                        color = Color.White,
+                        fontSize = AppFontSize.Caption,
+                        color = colors.textOnAccent,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
                     )
                 }
@@ -1073,26 +1098,21 @@ private fun AppBackdrop(
         }
     }
 
-    // 上淡下浓白色渐变保护层：bgDim 越大保护层越实，关闭背景时完全不透明
-    val layerAlphaTop: Float
-    val layerAlphaBottom: Float
-    if (!bgEnabled) {
-        layerAlphaTop = 1f
-        layerAlphaBottom = 1f
-    } else {
-        val d = bgDim.coerceIn(0.6f, 1f)
-        val t = ((d - 0.6f) / 0.4f).coerceIn(0f, 1f)
-        layerAlphaTop = 0.32f + 0.68f * t * t
-        layerAlphaBottom = 0.60f + 0.40f * t
-    }
+    // 上淡下浓保护层渐变：bgDim 越大保护层越实，关闭背景时完全不透明，随浅/深色自动切换
+    val colors = LocalAppColors.current
+    val (layerAlphaTop, layerAlphaBottom) = computeBackdropOverlayAlphas(
+        bgEnabled = bgEnabled,
+        bgDim = bgDim,
+        isDark = colors.isDark
+    )
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
                     listOf(
-                        ScheduleOverlayTop.copy(alpha = layerAlphaTop),
-                        ScheduleOverlayBottom.copy(alpha = layerAlphaBottom)
+                        colors.overlayTop.copy(alpha = layerAlphaTop),
+                        colors.overlayBottom.copy(alpha = layerAlphaBottom)
                     )
                 )
             )
@@ -1131,14 +1151,15 @@ private fun LiquidGlassBottomNavBar(
     onSelect: (Tab) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = LocalAppColors.current
     val primary = MaterialTheme.colorScheme.primary
-    val pillShape = RoundedCornerShape(30.dp)
+    val pillShape = RoundedCornerShape(AppRadius.Full)
     LiquidGlassSurface(
         backdrop = backdrop,
         shape = pillShape,
         cornerRadius = 30.dp,
         blurRadius = 16.dp,
-        tint = Color.White.copy(alpha = 0.30f),
+        tint = colors.glassTint,
         refractionStrength = 14.dp,
         shadowElevation = 12.dp,
         modifier = modifier
@@ -1162,21 +1183,21 @@ private fun LiquidGlassBottomNavBar(
                     .offset(x = indicatorOffset)
                     .width(slotWidth)
                     .fillMaxHeight()
-                    .clip(RoundedCornerShape(25.dp))
-                    .background(primary.copy(alpha = 0.14f))
+                    .clip(pillShape)
+                    .background(primary.copy(alpha = if (colors.isDark) 0.22f else 0.14f))
                     .background(
                         Brush.verticalGradient(
-                            0f to Color.White.copy(alpha = 0.36f),
+                            0f to colors.dockIndicatorHighlight,
                             0.55f to Color.Transparent
                         )
                     )
                     .border(
                         width = 0.8.dp,
                         brush = Brush.verticalGradient(
-                            0f to Color.White.copy(alpha = 0.72f),
+                            0f to colors.dockIndicatorBorderTop,
                             1f to primary.copy(alpha = 0.16f)
                         ),
-                        shape = RoundedCornerShape(25.dp)
+                        shape = pillShape
                     )
             )
 
@@ -1199,17 +1220,17 @@ private fun LiquidGlassBottomNavBar(
                         Icon(
                             painter = painterResource(tab.iconRes),
                             contentDescription = tab.title,
-                            tint = if (selected) primary else ScheduleTextSecondary,
+                            tint = if (selected) primary else colors.textSecondary,
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = tab.title,
-                            fontSize = 11.sp,
+                            fontSize = AppFontSize.Micro,
                             fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
-                            color = if (selected) primary else ScheduleTextSecondary,
+                            color = if (selected) primary else colors.textSecondary,
                             maxLines = 1,
-                            lineHeight = 12.sp
+                            lineHeight = AppFontSize.Caption
                         )
                     }
                 }

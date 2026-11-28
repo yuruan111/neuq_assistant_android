@@ -43,12 +43,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import com.yuruan.neuqassist.ui.theme.GlassBorderBottomRight
-import com.yuruan.neuqassist.ui.theme.GlassBorderMid
-import com.yuruan.neuqassist.ui.theme.GlassBorderTopLeft
-import com.yuruan.neuqassist.ui.theme.GlassFallbackSurface
-import com.yuruan.neuqassist.ui.theme.GlassShadowColor
-import com.yuruan.neuqassist.ui.theme.GlassTopHighlight
+import com.yuruan.neuqassist.ui.theme.AppMotion
+import com.yuruan.neuqassist.ui.theme.LocalAppColors
+import com.yuruan.neuqassist.ui.theme.glassFresnelGain
 import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.Color as ComposeColor
 
@@ -143,7 +140,7 @@ fun Modifier.recordCompositeBackdrop(
 fun Modifier.glassPressBounce(
     interactionSource: MutableInteractionSource,
     enabled: Boolean = true,
-    pressedScale: Float = 0.96f
+    pressedScale: Float = AppMotion.PressScale
 ): Modifier {
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -171,7 +168,7 @@ fun LiquidGlassSurface(
     cornerRadius: Dp,
     modifier: Modifier = Modifier,
     blurRadius: Dp = 14.dp,
-    tint: ComposeColor = ComposeColor.White.copy(alpha = 0.28f),
+    tint: ComposeColor? = null,
     refractionStrength: Dp = 14.dp,
     shadowElevation: Dp = 10.dp,
     pressable: Boolean = false,
@@ -179,6 +176,8 @@ fun LiquidGlassSurface(
     contentAlignment: Alignment = Alignment.Center,
     content: @Composable BoxScope.() -> Unit
 ) {
+    val colors = LocalAppColors.current
+    val resolvedTint = tint ?: colors.glassTint
     val density = LocalDensity.current
     var selfOrigin by remember { mutableStateOf(Offset.Zero) }
     var sizePx by remember { mutableStateOf(IntSize.Zero) }
@@ -186,15 +185,17 @@ fun LiquidGlassSurface(
     val blurPx = with(density) { blurRadius.toPx() }.coerceAtLeast(1f)
     val cornerPx = with(density) { cornerRadius.toPx() }.coerceAtLeast(1f)
     val refractPx = with(density) { refractionStrength.toPx() }.coerceAtLeast(1f)
+    val fresnelGain = glassFresnelGain(colors.isDark)
 
-    // 按 (width, height, cornerRadius) 缓存 RuntimeShader，避免每帧重复编译；失败安全降级
-    val cachedShader = remember(sizePx.width, sizePx.height, cornerPx.roundToInt()) {
+    // 按 (width, height, cornerRadius, isDark) 缓存 RuntimeShader，避免每帧重复编译；失败安全降级
+    val cachedShader = remember(sizePx.width, sizePx.height, cornerPx.roundToInt(), colors.isDark) {
         if (backdrop != null && Build.VERSION.SDK_INT >= 33 && sizePx.width > 0 && sizePx.height > 0) {
             try {
                 RuntimeShader(LIQUID_GLASS_AGSL).apply {
                     setFloatUniform("size", sizePx.width.toFloat(), sizePx.height.toFloat())
                     setFloatUniform("cornerRadius", cornerPx)
                     setFloatUniform("refractionPx", refractPx)
+                    setFloatUniform("fresnelGain", fresnelGain)
                 }
             } catch (_: Throwable) {
                 null
@@ -258,8 +259,8 @@ fun LiquidGlassSurface(
                 elevation = shadowElevation,
                 shape = shape,
                 clip = false,
-                ambientColor = GlassShadowColor,
-                spotColor = GlassShadowColor
+                ambientColor = colors.glassShadow,
+                spotColor = colors.glassShadow
             )
             .clip(shape)
             .then(clickModifier)
@@ -287,13 +288,13 @@ fun LiquidGlassSurface(
                             drawLayer(backdrop.layer)
                         }
                     }
-                    .background(tint)
+                    .background(resolvedTint)
             )
         } else {
             Box(
                 modifier = Modifier
                     .matchParentSize()
-                    .background(GlassFallbackSurface)
+                    .background(colors.glassFallback)
             )
         }
 
@@ -303,17 +304,17 @@ fun LiquidGlassSurface(
                 .matchParentSize()
                 .background(
                     Brush.verticalGradient(
-                        0f to GlassTopHighlight,
+                        0f to colors.glassTopHighlight,
                         0.45f to ComposeColor.Transparent
                     )
                 )
                 .border(
                     width = 1.dp,
                     brush = Brush.linearGradient(
-                        0f to GlassBorderTopLeft,
-                        0.38f to GlassBorderMid,
-                        0.62f to GlassBorderMid,
-                        1f to GlassBorderBottomRight
+                        0f to colors.glassBorderTL,
+                        0.38f to colors.glassBorderMid,
+                        0.62f to colors.glassBorderMid,
+                        1f to colors.glassBorderBR
                     ),
                     shape = shape
                 )
@@ -363,6 +364,7 @@ uniform shader content;
 uniform float2 size;
 uniform float cornerRadius;
 uniform float refractionPx;
+uniform float fresnelGain;
 
 float sdRoundedBox(float2 p, float2 b, float r) {
     float2 q = abs(p) - b + r;
@@ -404,7 +406,7 @@ half4 main(float2 fragCoord) {
     col = clamp(mix(half3(luma), col, 1.15), 0.0, 1.0);
 
     float fresnel = lens * clamp(dot(-n, normalize(float2(-0.7, -0.7))) * 0.5 + 0.5, 0.25, 1.0);
-    col = clamp(col + half3(fresnel * 0.08), 0.0, 1.0);
+    col = clamp(col + half3(fresnel * fresnelGain), 0.0, 1.0);
     return half4(col, cG.a);
 }
 """

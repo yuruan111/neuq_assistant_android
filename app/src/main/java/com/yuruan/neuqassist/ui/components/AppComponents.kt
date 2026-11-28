@@ -276,7 +276,8 @@ fun GhostButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     textColor: Color? = null,
-    compact: Boolean = false
+    compact: Boolean = false,
+    fillMaxWidth: Boolean = true
 ) {
     val colors = LocalAppColors.current
     val interactionSource = remember { MutableInteractionSource() }
@@ -288,7 +289,7 @@ fun GhostButton(
     }
     Box(
         modifier = modifier
-            .fillMaxWidth()
+            .then(if (fillMaxWidth) Modifier.fillMaxWidth() else Modifier)
             .height(if (compact) 36.dp else 40.dp)
             .glassPressBounce(interactionSource, enabled = enabled, pressedScale = AppMotion.PressScale)
             .clip(shape)
@@ -305,7 +306,7 @@ fun GhostButton(
     ) {
         Text(
             text = text,
-            fontSize = AppFontSize.Body,
+            fontSize = if (compact) AppFontSize.Caption else AppFontSize.Body,
             fontWeight = FontWeight.Medium,
             color = fg,
             maxLines = 1,

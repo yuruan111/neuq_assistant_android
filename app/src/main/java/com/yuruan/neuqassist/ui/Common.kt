@@ -81,7 +81,8 @@ fun PrimaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    compact: Boolean = false
+    compact: Boolean = false,
+    fillMaxWidth: Boolean = true
 ) {
     val colors = LocalAppColors.current
     val primary = MaterialTheme.colorScheme.primary
@@ -92,7 +93,7 @@ fun PrimaryButton(
 
     Box(
         modifier = modifier
-            .fillMaxWidth()
+            .then(if (fillMaxWidth) Modifier.fillMaxWidth() else Modifier)
             .height(if (compact) 36.dp else 44.dp)
             .glassPressBounce(interactionSource, enabled = enabled, pressedScale = AppMotion.PressScale)
             .clip(shape)
@@ -115,6 +116,20 @@ fun PrimaryButton(
             overflow = TextOverflow.Ellipsis
         )
     }
+}
+
+/** 统一浅/深色 Switch 配色 */
+@Composable
+fun appSwitchColors(): androidx.compose.material3.SwitchColors {
+    val colors = LocalAppColors.current
+    val primary = MaterialTheme.colorScheme.primary
+    return androidx.compose.material3.SwitchDefaults.colors(
+        checkedThumbColor = colors.textOnAccent,
+        checkedTrackColor = primary,
+        uncheckedThumbColor = colors.textSecondary,
+        uncheckedTrackColor = colors.surfaceSubtle,
+        uncheckedBorderColor = colors.lineStrong
+    )
 }
 
 /** 次级按钮（委托 GhostButton 实现浅/深适配） */
