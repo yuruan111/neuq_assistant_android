@@ -561,6 +561,7 @@ fun MainScreen(
                             "${room.name} · ${room.equipmentConfig}"
                         }
                     },
+                    wallpaperBackdrop = if (liveGlassEnabled) wallpaperBackdrop else null,
                     bottomAvoidPadding = dockBottomAvoidDp
                 )
 
