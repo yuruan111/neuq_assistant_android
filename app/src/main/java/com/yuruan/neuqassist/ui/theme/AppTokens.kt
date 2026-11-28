@@ -19,6 +19,11 @@ object AppFontSize {
     val Micro = 10.sp
 }
 
+object AppLineHeight {
+    val Body = 20.sp
+    val Caption = 18.sp
+}
+
 object AppRadius {
     val Xs = 6.dp
     val Sm = 10.dp

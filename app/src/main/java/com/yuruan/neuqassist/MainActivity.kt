@@ -15,6 +15,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -73,8 +74,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.yuruan.neuqassist.data.AppConfig
 import com.yuruan.neuqassist.data.DateUtil
@@ -84,6 +83,7 @@ import com.yuruan.neuqassist.ui.LiquidGlassBackdrop
 import com.yuruan.neuqassist.ui.LiquidGlassSurface
 import com.yuruan.neuqassist.ui.MainViewModel
 import com.yuruan.neuqassist.ui.blurWallpaperBitmap
+import com.yuruan.neuqassist.ui.components.AppSheetScaffold
 import com.yuruan.neuqassist.ui.glassPressBounce
 import com.yuruan.neuqassist.ui.recordBackdrop
 import com.yuruan.neuqassist.ui.recordCompositeBackdrop
@@ -102,10 +102,11 @@ import com.yuruan.neuqassist.ui.screens.WebLoginPage
 import com.yuruan.neuqassist.ui.screens.XiaoQinScreen
 import com.yuruan.neuqassist.ui.screens.weeksText
 import com.yuruan.neuqassist.ui.theme.AppFontSize
+import com.yuruan.neuqassist.ui.theme.AppMotion
 import com.yuruan.neuqassist.ui.theme.AppRadius
+import com.yuruan.neuqassist.ui.theme.AppSpace
 import com.yuruan.neuqassist.ui.theme.LocalAppColors
 import com.yuruan.neuqassist.ui.theme.NEUQTheme
-import com.yuruan.neuqassist.ui.theme.TextPrimary
 import com.yuruan.neuqassist.ui.theme.computeBackdropOverlayAlphas
 import java.util.Calendar
 
@@ -613,7 +614,7 @@ fun MainScreen(
         }
 
         if (showAdjustPanel) {
-            AdjustPanelDialog(
+            AdjustPanelSheet(
                 onImport = { showAdjustPanel = false; showImport = true },
                 onTimes = { showAdjustPanel = false; showTimeSlots = true },
                 onTerm = { showAdjustPanel = false; showTermStart = true },
@@ -853,12 +854,22 @@ fun MainScreen(
             val sem = emptyImport.semesterName
             androidx.compose.material3.AlertDialog(
                 onDismissRequest = { pendingEmptyImport = null },
-                title = { Text("导入空课表？") },
+                containerColor = colors.sheetBg,
+                titleContentColor = colors.textPrimary,
+                textContentColor = colors.textSecondary,
+                title = {
+                    Text(
+                        "导入空课表？",
+                        fontSize = AppFontSize.Headline,
+                        fontWeight = FontWeight.Bold
+                    )
+                },
                 text = {
                     Text(
                         "已识别到${if (sem.isEmpty()) "" else "「$sem」"}课表网格，" +
                             "但其中没有课程记录（0 门课程）。\n\n" +
-                            "确认导入会清空当前课表（含手动添加的课程），且不可恢复。"
+                            "确认导入会清空当前课表（含手动添加的课程），且不可恢复。",
+                        fontSize = AppFontSize.Body
                     )
                 },
                 confirmButton = {
@@ -868,12 +879,12 @@ fun MainScreen(
                             if (ok) showImport = false
                             toastMsg = msg
                         }
-                    }) { Text("确认导入") }
+                    }) { Text("确认导入", color = colors.danger) }
                 },
                 dismissButton = {
                     androidx.compose.material3.TextButton(onClick = {
                         pendingEmptyImport = null
-                    }) { Text("取消") }
+                    }) { Text("取消", color = colors.textSecondary) }
                 }
             )
         }
@@ -881,28 +892,21 @@ fun MainScreen(
         // 课程预览
         previewCourse?.let { course ->
             if (showPreview) {
-                androidx.compose.ui.window.Dialog(onDismissRequest = { showPreview = false }) {
-                    Surface(
-                        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
-                        color = Color.White
-                    ) {
-                        CoursePreviewSheet(
-                            course = course,
-                            currentWeek = vm.currentWeek,
-                            slotTimeText = { s, e ->
-                                if (s in 1..vm.timeSlots.size && e in 1..vm.timeSlots.size && s <= e) {
-                                    "第$s-$e 节 ${vm.timeSlots[s - 1].startTime}~${vm.timeSlots[e - 1].endTime}"
-                                } else "第$s-$e 节"
-                            },
-                            onEdit = {
-                                showPreview = false
-                                showCourses = true
-                                startEditCourse(course)
-                            },
-                            onDismiss = { showPreview = false }
-                        )
-                    }
-                }
+                CoursePreviewSheet(
+                    course = course,
+                    currentWeek = vm.currentWeek,
+                    slotTimeText = { s, e ->
+                        if (s in 1..vm.timeSlots.size && e in 1..vm.timeSlots.size && s <= e) {
+                            "第$s-$e 节 ${vm.timeSlots[s - 1].startTime}~${vm.timeSlots[e - 1].endTime}"
+                        } else "第$s-$e 节"
+                    },
+                    onEdit = {
+                        showPreview = false
+                        showCourses = true
+                        startEditCourse(course)
+                    },
+                    onDismiss = { showPreview = false }
+                )
             }
         }
 
@@ -933,9 +937,9 @@ fun MainScreen(
     }
 }
 
-/** 调整面板宫格对话框 */
+/** 调整面板半模态（与小秦帮宫格统一：淡品牌色圆角方块 + 线性着色图标） */
 @Composable
-private fun AdjustPanelDialog(
+private fun AdjustPanelSheet(
     onImport: () -> Unit,
     onTimes: () -> Unit,
     onTerm: () -> Unit,
@@ -943,6 +947,8 @@ private fun AdjustPanelDialog(
     onFaq: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val colors = LocalAppColors.current
+    val primary = MaterialTheme.colorScheme.primary
     val items = listOf(
         com.yuruan.neuqassist.R.drawable.ic_adjust_import to "导入课表",
         com.yuruan.neuqassist.R.drawable.ic_adjust_times to "上课时间",
@@ -950,46 +956,63 @@ private fun AdjustPanelDialog(
         com.yuruan.neuqassist.R.drawable.ic_adjust_courses to "课程管理",
         com.yuruan.neuqassist.R.drawable.ic_adjust_faq to "常见问题"
     )
-    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
-        Surface(shape = RoundedCornerShape(16.dp), color = Color.White) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Text("调整", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                Spacer(modifier = Modifier.height(12.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items.chunked(2).forEach { row ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            row.forEach { (icon, title) ->
-                                Surface(
-                                    onClick = {
-                                        when (title) {
-                                            "导入课表" -> onImport()
-                                            "上课时间" -> onTimes()
-                                            "学期起点" -> onTerm()
-                                            "课程管理" -> onCourses()
-                                            else -> onFaq()
-                                        }
-                                    },
-                                    modifier = Modifier.weight(1f),
-                                    color = Color(0xFFF5F6F8),
-                                    shape = RoundedCornerShape(12.dp)
+    AppSheetScaffold(
+        title = "调整",
+        subtitle = "导入课表、作息时间与课程管理",
+        onDismiss = onDismiss
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(AppSpace.Space2)) {
+            items.chunked(2).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(AppSpace.Space2)) {
+                    row.forEach { (icon, title) ->
+                        val interactionSource = remember { MutableInteractionSource() }
+                        val tileShape = RoundedCornerShape(AppRadius.Md)
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .glassPressBounce(interactionSource, pressedScale = AppMotion.PressScale)
+                                .clip(tileShape)
+                                .background(colors.surfaceCard, tileShape)
+                                .border(BorderStroke(1.dp, colors.lineSubtle), tileShape)
+                                .clickable(
+                                    interactionSource = interactionSource,
+                                    indication = null
                                 ) {
-                                    Column(
-                                        modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally
-                                    ) {
-                                        Image(
-                                            painter = painterResource(icon),
-                                            contentDescription = title,
-                                            modifier = Modifier.size(30.dp)
-                                        )
-                                        Spacer(modifier = Modifier.height(4.dp))
-                                        Text(title, fontSize = 14.sp, color = TextPrimary)
+                                    when (title) {
+                                        "导入课表" -> onImport()
+                                        "上课时间" -> onTimes()
+                                        "学期起点" -> onTerm()
+                                        "课程管理" -> onCourses()
+                                        else -> onFaq()
                                     }
                                 }
+                                .padding(vertical = AppSpace.Space4),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(AppSpace.Space2)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(tileShape)
+                                    .background(primary.copy(alpha = if (colors.isDark) 0.18f else 0.12f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    painter = painterResource(icon),
+                                    contentDescription = title,
+                                    tint = primary,
+                                    modifier = Modifier.size(22.dp)
+                                )
                             }
-                            if (row.size == 1) Spacer(modifier = Modifier.weight(1f))
+                            Text(
+                                text = title,
+                                fontSize = AppFontSize.Body,
+                                fontWeight = FontWeight.Medium,
+                                color = colors.textPrimary
+                            )
                         }
                     }
+                    if (row.size == 1) Spacer(modifier = Modifier.weight(1f))
                 }
             }
         }

@@ -1,6 +1,8 @@
 package com.yuruan.neuqassist.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,25 +21,23 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.yuruan.neuqassist.ui.theme.Dimens
-import com.yuruan.neuqassist.ui.theme.SurfaceLight
-import com.yuruan.neuqassist.ui.theme.TextPrimary
+import com.yuruan.neuqassist.ui.PrimaryButton
+import com.yuruan.neuqassist.ui.components.GhostButton
+import com.yuruan.neuqassist.ui.theme.AppFontSize
+import com.yuruan.neuqassist.ui.theme.AppLineHeight
+import com.yuruan.neuqassist.ui.theme.AppRadius
+import com.yuruan.neuqassist.ui.theme.AppSpace
+import com.yuruan.neuqassist.ui.theme.LocalAppColors
 
 /**
  * 首启《隐私政策》与《用户协议》同意弹窗 —— 移植自 HarmonyOS 端 views/ConsentDialog.ets
- * （上架红线 R2 / 任务 T-03）
  *
  * 闸门架构：
  *  - MainActivity 在 privacyAgreed 为 false 时不渲染三个 Tab，各页的联网分支不会执行；
@@ -75,92 +75,81 @@ fun ConsentDialog(
     onAgree: () -> Unit,
     onDecline: () -> Unit
 ) {
+    val colors = LocalAppColors.current
+    val cardShape = RoundedCornerShape(AppRadius.Lg)
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0x99000000)),
+            .background(colors.scrim),
         contentAlignment = Alignment.Center
     ) {
-        // 遮罩保持全屏（含状态栏下方），卡片本身约束在安全区内，
-        // 避免矮屏/横屏时卡片顶部被状态栏压住
-        Surface(
+        Column(
             modifier = Modifier
-                .padding(horizontal = 16.dp)
+                .padding(horizontal = AppSpace.Space4)
                 .windowInsetsPadding(
                     WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical)
                 )
-                .fillMaxWidth(),
-            color = Color.White,
-            shape = RoundedCornerShape(16.dp)
+                .fillMaxWidth()
+                .clip(cardShape)
+                .background(colors.sheetBg, cardShape)
+                .border(BorderStroke(1.dp, colors.borderGlass), cardShape)
+                .padding(AppSpace.Space5)
         ) {
-            Column(modifier = Modifier.padding(20.dp)) {
+            Text(
+                text = "欢迎使用「小秦帮」",
+                fontSize = AppFontSize.Title,
+                fontWeight = FontWeight.Bold,
+                color = colors.textPrimary
+            )
+            Spacer(modifier = Modifier.height(AppSpace.Space3))
+
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
                 Text(
-                    text = "欢迎使用「小秦帮」",
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TextPrimary
+                    text = "隐私政策",
+                    fontSize = AppFontSize.Body,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.textPrimary
                 )
-                Spacer(modifier = Modifier.height(Dimens.gapLarge))
+                Spacer(modifier = Modifier.height(AppSpace.Space1))
+                Text(
+                    text = PRIVACY_TEXT,
+                    fontSize = AppFontSize.Caption,
+                    color = colors.textSecondary,
+                    lineHeight = AppLineHeight.Caption
+                )
+                Spacer(modifier = Modifier.height(AppSpace.Space3))
+                Text(
+                    text = "用户协议",
+                    fontSize = AppFontSize.Body,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.textPrimary
+                )
+                Spacer(modifier = Modifier.height(AppSpace.Space1))
+                Text(
+                    text = TERMS_TEXT,
+                    fontSize = AppFontSize.Caption,
+                    color = colors.textSecondary,
+                    lineHeight = AppLineHeight.Caption
+                )
+            }
 
-                Column(
-                    modifier = Modifier
-                        .heightIn(max = 420.dp)
-                        .verticalScroll(rememberScrollState())
-                ) {
-                    Text(
-                        text = "隐私政策",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = TextPrimary
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = PRIVACY_TEXT,
-                        fontSize = 12.sp,
-                        color = Color(0x4D182431),
-                        lineHeight = 18.sp
-                    )
-                    Spacer(modifier = Modifier.height(Dimens.gapLarge))
-                    Text(
-                        text = "用户协议",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = TextPrimary
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = TERMS_TEXT,
-                        fontSize = 12.sp,
-                        color = Color(0x4D182431),
-                        lineHeight = 18.sp
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(Dimens.gapLarge))
-                Row(horizontalArrangement = Arrangement.spacedBy(Dimens.gapLarge)) {
-                    Button(
-                        onClick = onDecline,
-                        modifier = Modifier.weight(1f).height(40.dp),
-                        shape = RoundedCornerShape(20.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = SurfaceLight,
-                            contentColor = Color(0xFF576B95)
-                        )
-                    ) {
-                        Text("退出应用", fontSize = 14.sp)
-                    }
-                    Button(
-                        onClick = onAgree,
-                        modifier = Modifier.weight(1f).height(40.dp),
-                        shape = RoundedCornerShape(20.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = Color.White
-                        )
-                    ) {
-                        Text("同意并继续", fontSize = 14.sp)
-                    }
-                }
+            Spacer(modifier = Modifier.height(AppSpace.Space4))
+            Row(horizontalArrangement = Arrangement.spacedBy(AppSpace.Space3)) {
+                GhostButton(
+                    text = "退出应用",
+                    onClick = onDecline,
+                    textColor = colors.textSecondary,
+                    modifier = Modifier.weight(1f)
+                )
+                PrimaryButton(
+                    text = "同意并继续",
+                    onClick = onAgree,
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
     }

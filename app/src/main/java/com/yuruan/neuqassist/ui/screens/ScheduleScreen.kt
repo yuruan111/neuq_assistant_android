@@ -1,7 +1,7 @@
 package com.yuruan.neuqassist.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -10,6 +10,9 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -31,7 +34,11 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -71,24 +78,32 @@ import com.yuruan.neuqassist.data.ScheduleViewUtil
 import com.yuruan.neuqassist.data.TimeSlot
 import com.yuruan.neuqassist.data.WeekHolidayFlags
 import com.yuruan.neuqassist.data.filterCoursesByWeek
+import com.yuruan.neuqassist.ui.AppTextField
+import com.yuruan.neuqassist.ui.Chip
+import com.yuruan.neuqassist.ui.ChipVariant
 import com.yuruan.neuqassist.ui.LiquidGlassBackdrop
 import com.yuruan.neuqassist.ui.LiquidGlassSurface
+import com.yuruan.neuqassist.ui.PrimaryButton
+import com.yuruan.neuqassist.ui.components.AppGlassCard
+import com.yuruan.neuqassist.ui.components.AppSheetScaffold
+import com.yuruan.neuqassist.ui.components.EmptyState
+import com.yuruan.neuqassist.ui.components.PageHeader
+import com.yuruan.neuqassist.ui.components.PageHeaderStyle
 import com.yuruan.neuqassist.ui.glassPressBounce
+import com.yuruan.neuqassist.ui.theme.AppFontSize
+import com.yuruan.neuqassist.ui.theme.AppMotion
+import com.yuruan.neuqassist.ui.theme.AppRadius
+import com.yuruan.neuqassist.ui.theme.AppSpace
 import com.yuruan.neuqassist.ui.theme.CoursePalette
-import com.yuruan.neuqassist.ui.theme.Dimens
 import com.yuruan.neuqassist.ui.theme.GlassBorderBottomRight
 import com.yuruan.neuqassist.ui.theme.GlassBorderMid
 import com.yuruan.neuqassist.ui.theme.GlassBorderTopLeft
+import com.yuruan.neuqassist.ui.theme.LocalAppColors
 import com.yuruan.neuqassist.ui.theme.SchedulePanelBg
 import com.yuruan.neuqassist.ui.theme.SchedulePanelShadow
 import com.yuruan.neuqassist.ui.theme.ScheduleTextPrimary
 import com.yuruan.neuqassist.ui.theme.ScheduleTextSecondary
 import com.yuruan.neuqassist.ui.theme.ScheduleTextTertiary
-import com.yuruan.neuqassist.ui.theme.SurfaceGrey
-import com.yuruan.neuqassist.ui.theme.SurfaceLight
-import com.yuruan.neuqassist.ui.theme.TextPrimary
-import com.yuruan.neuqassist.ui.theme.TextSecondary
-import com.yuruan.neuqassist.ui.theme.TextTertiary
 import java.util.Calendar
 import java.util.Date
 import kotlinx.coroutines.delay
@@ -607,31 +622,35 @@ fun CoursePreviewSheet(
     onEdit: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val colors = LocalAppColors.current
     val place = com.yuruan.neuqassist.data.splitCoursePlace(course.position)
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+    val safeColorIdx = ((course.colorIndex % CoursePalette.size) + CoursePalette.size) % CoursePalette.size
+
+    AppSheetScaffold(
+        title = "课程详情",
+        onDismiss = onDismiss,
+        footer = {
+            PrimaryButton(text = "编辑该课程", onClick = onEdit)
+        }
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(AppSpace.Space2)
+        ) {
             Box(
                 modifier = Modifier
                     .size(12.dp)
-                    .background(
-                        CoursePalette[course.colorIndex % CoursePalette.size],
-                        CircleShape
-                    )
+                    .background(CoursePalette[safeColorIdx], CircleShape)
             )
-            Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = course.name,
-                fontSize = 18.sp,
+                fontSize = AppFontSize.Title,
                 fontWeight = FontWeight.Bold,
-                color = TextPrimary,
+                color = colors.textPrimary,
                 modifier = Modifier.weight(1f)
             )
         }
+
         PreviewRow("时间", "周${dayChar(course.day)} · ${slotTimeText(course.startSection, course.endSection)}")
         PreviewRow("教师", course.teacher)
         PreviewRow(
@@ -642,36 +661,32 @@ fun CoursePreviewSheet(
         )
         PreviewRow("周次", weeksText(course.weeks, currentWeek))
         PreviewRow("备注", course.remark)
-
-        Spacer(modifier = Modifier.height(4.dp))
-        Surface(
-            onClick = onEdit,
-            modifier = Modifier.fillMaxWidth().height(42.dp),
-            color = MaterialTheme.colorScheme.primary,
-            shape = RoundedCornerShape(21.dp)
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Text("✏️ 编辑该课程", fontSize = 14.sp, color = Color.White)
-            }
-        }
-        Spacer(modifier = Modifier.height(24.dp))
     }
 }
 
 @Composable
 private fun PreviewRow(label: String, value: String) {
     if (value.isEmpty()) return
+    val colors = LocalAppColors.current
+    val shape = RoundedCornerShape(AppRadius.Sm)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(SurfaceGrey, RoundedCornerShape(10.dp))
-            .padding(10.dp)
+            .clip(shape)
+            .background(colors.surfaceSubtle, shape)
+            .padding(AppSpace.Space3),
+        verticalAlignment = Alignment.Top
     ) {
-        Text(label, fontSize = 12.sp, color = TextTertiary, modifier = Modifier.width(52.dp))
+        Text(
+            text = label,
+            fontSize = AppFontSize.Caption,
+            color = colors.textTertiary,
+            modifier = Modifier.width(52.dp)
+        )
         Text(
             text = value,
-            fontSize = 13.sp,
-            color = TextPrimary,
+            fontSize = AppFontSize.Body,
+            color = colors.textPrimary,
             modifier = Modifier.weight(1f),
             maxLines = 3,
             overflow = TextOverflow.Ellipsis
@@ -706,7 +721,7 @@ fun weeksText(weeks: List<Int>, currentWeek: Int = -1): String {
 }
 
 /** 课程管理页（对应原端 CoursesManager） */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CoursesManagerScreen(
     courses: List<CourseItem>,
@@ -738,10 +753,13 @@ fun CoursesManagerScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = LocalAppColors.current
+    val primary = MaterialTheme.colorScheme.primary
+
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFFF2F3F5))
+            .background(colors.pageFallback)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
@@ -751,34 +769,18 @@ fun CoursesManagerScreen(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color.White)
+                .background(colors.sheetBg)
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "←",
-                    fontSize = 18.sp,
-                    color = TextPrimary,
-                    modifier = Modifier.clickable { onBack() }.padding(4.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = when (editMode) {
-                        "" -> "课程管理"
-                        "add" -> "添加课程"
-                        else -> "编辑课程"
-                    },
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = TextPrimary
-                )
-            }
+            PageHeader(
+                title = when (editMode) {
+                    "" -> "课程管理"
+                    "add" -> "添加课程"
+                    else -> "编辑课程"
+                },
+                style = PageHeaderStyle.Compact,
+                onBack = onBack
+            )
         }
 
         if (editMode == "") {
@@ -787,98 +789,125 @@ fun CoursesManagerScreen(
                 modifier = Modifier
                     .weight(1f)
                     .verticalScroll(rememberScrollState())
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(AppSpace.Space3),
+                verticalArrangement = Arrangement.spacedBy(AppSpace.Space2)
             ) {
                 if (courses.isEmpty()) {
-                    Text(
-                        "暂无课程，点击下方按钮添加",
-                        fontSize = 13.sp,
-                        color = TextTertiary,
-                        modifier = Modifier.fillMaxWidth().padding(20.dp),
-                        textAlign = TextAlign.Center
-                    )
+                    AppGlassCard {
+                        EmptyState(
+                            title = "暂无课程",
+                            subtitle = "点击下方按钮手动添加课程"
+                        )
+                    }
                 }
                 courses.forEachIndexed { idx, c ->
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        color = Color.White,
-                        shape = RoundedCornerShape(10.dp)
+                    AppGlassCard(
+                        cornerRadius = AppRadius.Sm,
+                        padding = PaddingValues(horizontal = AppSpace.Space3, vertical = AppSpace.Space2)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            val dotIdx = ((c.colorIndex % CoursePalette.size) + CoursePalette.size) % CoursePalette.size
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .background(CoursePalette[dotIdx], CircleShape)
+                            )
+                            Spacer(modifier = Modifier.width(AppSpace.Space2))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(c.name, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = TextPrimary)
+                                Text(
+                                    text = c.name,
+                                    fontSize = AppFontSize.Body,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                                 Text(
                                     text = "${if (c.teacher.isNotEmpty()) c.teacher + " · " else ""}${if (c.position.isNotEmpty()) c.position else "未设置"}",
-                                    fontSize = 11.sp,
-                                    color = TextTertiary
+                                    fontSize = AppFontSize.Micro,
+                                    color = colors.textTertiary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = "周${dayChar(c.day)} · 第${c.startSection}-${c.endSection}节",
-                                    fontSize = 11.sp,
-                                    color = TextSecondary
-                                )
-                                Text(
-                                    text = weeksText(c.weeks),
-                                    fontSize = 10.sp,
-                                    color = if (c.weeks.size == 1) Color(0xFFB25E00) else TextTertiary
+                                    text = "周${dayChar(c.day)} · 第${c.startSection}-${c.endSection}节 · ${weeksText(c.weeks)}",
+                                    fontSize = AppFontSize.Micro,
+                                    color = if (c.weeks.size == 1) colors.warning else colors.textSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            Text("✏️", fontSize = 16.sp, modifier = Modifier.clickable { onStartEdit(idx) }.padding(8.dp))
-                            Text("🗑", fontSize = 16.sp, modifier = Modifier.clickable { onDelete(c.id) }.padding(8.dp))
+                            IconButton(onClick = { onStartEdit(idx) }) {
+                                Icon(
+                                    imageVector = Icons.Filled.Edit,
+                                    contentDescription = "编辑",
+                                    tint = colors.textSecondary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            IconButton(onClick = { onDelete(c.id) }) {
+                                Icon(
+                                    imageVector = Icons.Filled.Delete,
+                                    contentDescription = "删除",
+                                    tint = colors.danger,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                     }
                 }
             }
-            Surface(
+            PrimaryButton(
+                text = "+ 添加课程",
                 onClick = onStartAdd,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(12.dp)
-                    .height(44.dp),
-                color = MaterialTheme.colorScheme.primary,
-                shape = RoundedCornerShape(22.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text("+ 添加课程", fontSize = 14.sp, color = Color.White)
-                }
-            }
+                modifier = Modifier.padding(AppSpace.Space3)
+            )
         } else {
             // ===== 添加/编辑表单 =====
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .padding(horizontal = AppSpace.Space4, vertical = AppSpace.Space3),
+                verticalArrangement = Arrangement.spacedBy(AppSpace.Space3)
             ) {
                 FormLabel("课程名称")
-                com.yuruan.neuqassist.ui.AppTextField(formName, onFormName, "如：高等数学")
+                AppTextField(formName, onFormName, "如：高等数学")
                 FormLabel("教师")
-                com.yuruan.neuqassist.ui.AppTextField(formTeacher, onFormTeacher, "选填")
+                AppTextField(formTeacher, onFormTeacher, "选填")
                 FormLabel("上课地点")
-                com.yuruan.neuqassist.ui.AppTextField(formPosition, onFormPosition, "如：科技楼S402")
+                AppTextField(formPosition, onFormPosition, "如：科技楼S402")
 
                 FormLabel("星期")
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(AppSpace.Space1)) {
                     listOf("一", "二", "三", "四", "五", "六", "日").forEachIndexed { d, ch ->
+                        val selected = formDay == d + 1
+                        val interactionSource = remember { MutableInteractionSource() }
                         Box(
                             modifier = Modifier
                                 .size(36.dp)
+                                .glassPressBounce(interactionSource, pressedScale = AppMotion.PressScale)
+                                .clip(CircleShape)
                                 .background(
-                                    if (formDay == d + 1) MaterialTheme.colorScheme.primary else SurfaceLight,
-                                    CircleShape
+                                    if (selected) primary.copy(alpha = if (colors.isDark) 0.24f else 0.14f)
+                                    else colors.surfaceSubtle
                                 )
-                                .clickable { onFormDay(d + 1) },
+                                .border(
+                                    width = 1.dp,
+                                    color = if (selected) primary else colors.lineSubtle,
+                                    shape = CircleShape
+                                )
+                                .clickable(
+                                    interactionSource = interactionSource,
+                                    indication = null
+                                ) { onFormDay(d + 1) },
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                ch,
-                                fontSize = 13.sp,
-                                color = if (formDay == d + 1) Color.White else TextPrimary
+                                text = ch,
+                                fontSize = AppFontSize.Caption,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                color = if (selected) primary else colors.textPrimary
                             )
                         }
                     }
@@ -890,19 +919,19 @@ fun CoursesManagerScreen(
                 val endUpper = maxOf(baseMax, formEnd, formStart)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(AppSpace.Space2),
                     verticalAlignment = Alignment.Top
                 ) {
                     Text(
-                        "开始",
-                        fontSize = 12.sp,
-                        color = TextSecondary,
-                        modifier = Modifier.padding(top = 6.dp)
+                        text = "开始",
+                        fontSize = AppFontSize.Caption,
+                        color = colors.textSecondary,
+                        modifier = Modifier.padding(top = AppSpace.Space1)
                     )
-                    androidx.compose.foundation.layout.FlowRow(
+                    FlowRow(
                         modifier = Modifier.weight(1f),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(AppSpace.Space1),
+                        verticalArrangement = Arrangement.spacedBy(AppSpace.Space1)
                     ) {
                         for (s in 1..startUpper) {
                             SectionChip("$s", formStart == s) { onFormStart(s) }
@@ -911,19 +940,19 @@ fun CoursesManagerScreen(
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(AppSpace.Space2),
                     verticalAlignment = Alignment.Top
                 ) {
                     Text(
-                        "结束",
-                        fontSize = 12.sp,
-                        color = TextSecondary,
-                        modifier = Modifier.padding(top = 6.dp)
+                        text = "结束",
+                        fontSize = AppFontSize.Caption,
+                        color = colors.textSecondary,
+                        modifier = Modifier.padding(top = AppSpace.Space1)
                     )
-                    androidx.compose.foundation.layout.FlowRow(
+                    FlowRow(
                         modifier = Modifier.weight(1f),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(AppSpace.Space1),
+                        verticalArrangement = Arrangement.spacedBy(AppSpace.Space1)
                     ) {
                         for (e in formStart..endUpper) {
                             SectionChip("$e", formEnd == e) { onFormEnd(e) }
@@ -935,7 +964,7 @@ fun CoursesManagerScreen(
                 val presetKey = weekPresetKey(formWeeks, formSingleMode)
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(AppSpace.Space1)
                 ) {
                     listOf(
                         "all" to "全学期", "odd" to "单周", "even" to "双周",
@@ -944,94 +973,104 @@ fun CoursesManagerScreen(
                         SectionChip(label, presetKey == k) { onApplyWeekPreset(k) }
                     }
                 }
-                // 周次数字（FlowRow）
-                androidx.compose.foundation.layout.FlowRow(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(AppSpace.Space1),
+                    verticalArrangement = Arrangement.spacedBy(AppSpace.Space1)
                 ) {
                     for (w in 1..20) {
+                        val selected = w in formWeeks
+                        val interactionSource = remember { MutableInteractionSource() }
                         Box(
                             modifier = Modifier
-                                .size(28.dp)
+                                .size(30.dp)
+                                .glassPressBounce(interactionSource, pressedScale = AppMotion.PressScale)
+                                .clip(CircleShape)
                                 .background(
-                                    if (w in formWeeks) MaterialTheme.colorScheme.primary else SurfaceLight,
-                                    CircleShape
+                                    if (selected) primary.copy(alpha = if (colors.isDark) 0.24f else 0.14f)
+                                    else colors.surfaceSubtle
                                 )
-                                .clickable { onToggleWeek(w) },
+                                .border(
+                                    width = 1.dp,
+                                    color = if (selected) primary else colors.lineSubtle,
+                                    shape = CircleShape
+                                )
+                                .clickable(
+                                    interactionSource = interactionSource,
+                                    indication = null
+                                ) { onToggleWeek(w) },
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                "$w",
-                                fontSize = 11.sp,
-                                color = if (w in formWeeks) Color.White else TextPrimary
+                                text = "$w",
+                                fontSize = AppFontSize.Micro,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                color = if (selected) primary else colors.textPrimary
                             )
                         }
                     }
                 }
                 if (presetKey == "single") {
                     Text(
-                        "单次课仅在该周显示，可用于考试、补课、活动提醒",
-                        fontSize = 10.sp,
-                        color = Color(0xFFB25E00)
+                        text = "单次课仅在该周显示，可用于考试、补课、活动提醒",
+                        fontSize = AppFontSize.Micro,
+                        color = colors.warning
                     )
                 }
-                Text("已选：${weeksText(formWeeks)}", fontSize = 11.sp, color = TextSecondary)
+                Text(
+                    text = "已选：${weeksText(formWeeks)}",
+                    fontSize = AppFontSize.Caption,
+                    color = colors.textSecondary
+                )
 
                 FormLabel("颜色")
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(AppSpace.Space2)) {
                     CoursePalette.forEachIndexed { ci, c ->
                         Box(
                             modifier = Modifier
                                 .size(28.dp)
+                                .clip(CircleShape)
                                 .background(c, CircleShape)
                                 .then(
                                     if (formColor == ci) {
-                                        Modifier.border(2.dp, TextPrimary, CircleShape)
+                                        Modifier.border(2.dp, colors.textPrimary, CircleShape)
                                     } else Modifier
                                 )
                                 .clickable { onFormColor(ci) }
                         )
                     }
                 }
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(AppSpace.Space2))
             }
-            Surface(
+            PrimaryButton(
+                text = "保存",
                 onClick = onSave,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(12.dp)
-                    .height(44.dp),
-                color = MaterialTheme.colorScheme.primary,
-                shape = RoundedCornerShape(22.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text("保存", fontSize = 15.sp, color = Color.White)
-                }
-            }
+                modifier = Modifier.padding(AppSpace.Space3)
+            )
         }
     }
 }
 
 @Composable
 private fun FormLabel(text: String) {
-    Text(text, fontSize = 12.sp, color = TextTertiary, modifier = Modifier.fillMaxWidth())
+    val colors = LocalAppColors.current
+    Text(
+        text = text,
+        fontSize = AppFontSize.Caption,
+        fontWeight = FontWeight.Medium,
+        color = colors.textSecondary,
+        modifier = Modifier.fillMaxWidth()
+    )
 }
 
 @Composable
 private fun SectionChip(text: String, selected: Boolean, onClick: () -> Unit) {
-    Surface(
+    Chip(
+        item = text,
+        selected = selected,
         onClick = onClick,
-        color = if (selected) MaterialTheme.colorScheme.primary else SurfaceLight,
-        shape = RoundedCornerShape(14.dp)
-    ) {
-        Text(
-            text = text,
-            fontSize = 12.sp,
-            color = if (selected) Color.White else TextPrimary,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-        )
-    }
+        variant = ChipVariant.Soft
+    )
 }
 
 /** 当前表单命中的预设键 */

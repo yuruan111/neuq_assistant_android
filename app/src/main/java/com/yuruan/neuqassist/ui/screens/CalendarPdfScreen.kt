@@ -19,11 +19,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Surface
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -40,19 +39,21 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.yuruan.neuqassist.data.CalendarPdf
 import com.yuruan.neuqassist.net.HttpService
-import com.yuruan.neuqassist.ui.theme.ErrorRed
-import com.yuruan.neuqassist.ui.theme.TextPrimary
-import com.yuruan.neuqassist.ui.theme.TextSecondary
+import com.yuruan.neuqassist.ui.PrimaryButton
+import com.yuruan.neuqassist.ui.components.PageHeader
+import com.yuruan.neuqassist.ui.components.PageHeaderStyle
+import com.yuruan.neuqassist.ui.components.StatusBanner
+import com.yuruan.neuqassist.ui.components.StatusKind
+import com.yuruan.neuqassist.ui.theme.AppFontSize
+import com.yuruan.neuqassist.ui.theme.AppSpace
+import com.yuruan.neuqassist.ui.theme.LocalAppColors
 
 /**
  * 校历查看页 —— 对应 HarmonyOS 端 WebViewPage.ets 的 calendarMode。
  *
- * 教务处校历文章页里是 <iframe src="xxx.pdf">，Android WebView 不能渲染 PDF
- * （页面打开除空白外什么都没有），因此本页直接：
- *   下载 PDF → PdfRenderer 逐页渲染为图片 → 竖向滚动查看 + 页码导航。
+ * 下载 PDF → PdfRenderer 逐页渲染为图片 → 竖向滚动查看 + 页码导航。
  */
 @Composable
 fun CalendarPdfScreen(
@@ -60,6 +61,8 @@ fun CalendarPdfScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val colors = LocalAppColors.current
+    val primary = MaterialTheme.colorScheme.primary
     var state by remember { mutableStateOf("loading") }   // loading|ready|error
     var errorMsg by remember { mutableStateOf("") }
     var pageCount by remember { mutableStateOf(0) }
@@ -89,7 +92,6 @@ fun CalendarPdfScreen(
     LaunchedEffect(state, currentPage) {
         if (state == "ready") {
             rendering = true
-            // 用屏幕像素宽渲染（约 1080），等比高
             val metrics = context.resources.displayMetrics
             val bmp = CalendarPdf.renderPage(context, currentPage, metrics.widthPixels)
             pageBmp = bmp
@@ -97,33 +99,31 @@ fun CalendarPdfScreen(
         }
     }
 
-    Column(modifier = modifier.fillMaxSize().background(Color(0xFFF2F3F5))) {
-        // 顶栏：返回 / 标题 / 重新下载（白底铺进状态栏下方，避让状态栏与挖孔）
-        Row(
+    Column(modifier = modifier.fillMaxSize().background(colors.pageFallback)) {
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color.White)
+                .background(colors.sheetBg)
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
-                .padding(horizontal = 4.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "←",
-                fontSize = 20.sp,
-                color = TextPrimary,
-                modifier = Modifier.clickable { onBack() }.padding(10.dp)
+            PageHeader(
+                title = "2026-2027 学年校历",
+                style = PageHeaderStyle.Compact,
+                onBack = onBack,
+                trailing = {
+                    TextButton(onClick = {
+                        CalendarPdf.clearCache(context)
+                        state = "loading"
+                    }) {
+                        Text(
+                            text = "重新下载",
+                            fontSize = AppFontSize.Caption,
+                            fontWeight = FontWeight.SemiBold,
+                            color = primary
+                        )
+                    }
+                }
             )
-            Text(
-                text = "2026-2027 学年校历",
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Medium,
-                color = TextPrimary,
-                modifier = Modifier.weight(1f)
-            )
-            TextButton(onClick = {
-                CalendarPdf.clearCache(context)
-                state = "loading"
-            }) { Text("重新下载", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary) }
         }
 
         Box(
@@ -133,110 +133,112 @@ fun CalendarPdfScreen(
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
         ) {
             when (state) {
-            "loading" -> Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text("正在下载校历…", fontSize = 13.sp, color = TextSecondary)
-                }
-            }
-
-            "error" -> Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = errorMsg,
-                        fontSize = 14.sp,
-                        color = ErrorRed,
-                        modifier = Modifier.padding(horizontal = 32.dp)
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Surface(
-                        onClick = {
-                            state = "loading"
-                            errorMsg = ""
-                        },
-                        color = MaterialTheme.colorScheme.primary,
-                        shape = RoundedCornerShape(20.dp)
-                    ) {
+                "loading" -> Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        CircularProgressIndicator(color = primary)
+                        Spacer(modifier = Modifier.height(AppSpace.Space3))
                         Text(
-                            "重试",
-                            fontSize = 14.sp,
-                            color = Color.White,
-                            modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
+                            "正在下载校历…",
+                            fontSize = AppFontSize.Caption,
+                            color = colors.textSecondary
                         )
                     }
                 }
-            }
 
-            "ready" -> Column(modifier = Modifier.fillMaxSize()) {
-                // 页码导航
-                Row(
+                "error" -> Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .background(Color.White)
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
+                        .fillMaxSize()
+                        .padding(horizontal = AppSpace.Space4),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = "‹ 上一页",
-                        fontSize = 14.sp,
-                        color = if (currentPage > 0) MaterialTheme.colorScheme.primary else TextSecondary,
-                        modifier = Modifier
-                            .clickable(enabled = currentPage > 0) { currentPage-- }
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                    )
-                    Text(
-                        text = "第 ${currentPage + 1} / $pageCount 页",
-                        fontSize = 13.sp,
-                        color = TextPrimary,
-                        modifier = Modifier.padding(horizontal = 12.dp)
-                    )
-                    Text(
-                        text = "下一页 ›",
-                        fontSize = 14.sp,
-                        color = if (currentPage < pageCount - 1) MaterialTheme.colorScheme.primary else TextSecondary,
-                        modifier = Modifier
-                            .clickable(enabled = currentPage < pageCount - 1) { currentPage++ }
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                    )
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(AppSpace.Space4)
+                    ) {
+                        StatusBanner(kind = StatusKind.Danger, text = errorMsg)
+                        PrimaryButton(
+                            text = "重试",
+                            onClick = {
+                                state = "loading"
+                                errorMsg = ""
+                            },
+                            fillMaxWidth = false
+                        )
+                    }
                 }
 
-                // 页面内容（可缩放前先支持滚动查看）
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .background(Color.White),
-                    contentAlignment = Alignment.TopCenter
-                ) {
-                    val bmp = pageBmp
-                    if (rendering || bmp == null) {
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                        }
-                    } else {
-                        Image(
-                            bitmap = bmp.asImageBitmap(),
-                            contentDescription = "校历第 ${currentPage + 1} 页",
+                "ready" -> Column(modifier = Modifier.fillMaxSize()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(colors.surfaceCard)
+                    ) {
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .verticalScroll(rememberScrollState()),
-                            contentScale = ContentScale.FillWidth
-                        )
+                                .padding(horizontal = AppSpace.Space4, vertical = AppSpace.Space2),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "‹ 上一页",
+                                fontSize = AppFontSize.Body,
+                                fontWeight = FontWeight.Medium,
+                                color = if (currentPage > 0) primary else colors.textTertiary,
+                                modifier = Modifier
+                                    .clickable(enabled = currentPage > 0) { currentPage-- }
+                                    .padding(horizontal = AppSpace.Space3, vertical = AppSpace.Space1)
+                            )
+                            Text(
+                                text = "第 ${currentPage + 1} / $pageCount 页",
+                                fontSize = AppFontSize.Caption,
+                                color = colors.textPrimary,
+                                modifier = Modifier.padding(horizontal = AppSpace.Space3)
+                            )
+                            Text(
+                                text = "下一页 ›",
+                                fontSize = AppFontSize.Body,
+                                fontWeight = FontWeight.Medium,
+                                color = if (currentPage < pageCount - 1) primary else colors.textTertiary,
+                                modifier = Modifier
+                                    .clickable(enabled = currentPage < pageCount - 1) { currentPage++ }
+                                    .padding(horizontal = AppSpace.Space3, vertical = AppSpace.Space1)
+                            )
+                        }
+                        HorizontalDivider(color = colors.lineSubtle, thickness = 1.dp)
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .background(Color.White), // token-exempt: PDF paper background
+                        contentAlignment = Alignment.TopCenter
+                    ) {
+                        val bmp = pageBmp
+                        if (rendering || bmp == null) {
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CircularProgressIndicator(color = primary)
+                            }
+                        } else {
+                            Image(
+                                bitmap = bmp.asImageBitmap(),
+                                contentDescription = "校历第 ${currentPage + 1} 页",
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .verticalScroll(rememberScrollState()),
+                                contentScale = ContentScale.FillWidth
+                            )
+                        }
                     }
                 }
             }
-        }
         }
     }
 }

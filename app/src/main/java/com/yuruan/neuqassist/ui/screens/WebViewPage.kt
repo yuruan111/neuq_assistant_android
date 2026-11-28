@@ -28,14 +28,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -48,11 +48,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import android.webkit.CookieManager
 import android.webkit.SslErrorHandler
@@ -65,10 +64,15 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import com.yuruan.neuqassist.data.Keys
 import com.yuruan.neuqassist.net.WebvpnFingerprint
-import com.yuruan.neuqassist.ui.theme.Dimens
-import com.yuruan.neuqassist.ui.theme.SurfaceLight
-import com.yuruan.neuqassist.ui.theme.TextPrimary
-import com.yuruan.neuqassist.ui.theme.TextTertiary
+import com.yuruan.neuqassist.ui.components.EmptyState
+import com.yuruan.neuqassist.ui.components.PageHeader
+import com.yuruan.neuqassist.ui.components.PageHeaderStyle
+import com.yuruan.neuqassist.ui.components.StatusBanner
+import com.yuruan.neuqassist.ui.components.StatusKind
+import com.yuruan.neuqassist.ui.theme.AppFontSize
+import com.yuruan.neuqassist.ui.theme.AppRadius
+import com.yuruan.neuqassist.ui.theme.AppSpace
+import com.yuruan.neuqassist.ui.theme.LocalAppColors
 
 /**
  * 通用网页查看器 —— 移植自 HarmonyOS 端 pages/WebViewPage.ets
@@ -233,35 +237,36 @@ fun WebViewPage(
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize().background(Color(0xFFF2F3F5))) {
-        // 顶栏：返回 / 标题 / 浏览器打开
-        // 顶部补 safeDrawing inset：本页为全屏页，避让状态栏与挖孔
-        Row(
+    val colors = LocalAppColors.current
+    val primary = MaterialTheme.colorScheme.primary
+
+    Column(modifier = Modifier.fillMaxSize().background(colors.pageFallback)) {
+        // 顶栏：返回 / 标题 / 浏览器打开（避让状态栏与挖孔）
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color.White)
+                .background(colors.sheetBg)
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
-                .padding(horizontal = 4.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回", tint = TextPrimary)
-            }
-            Text(
-                text = title,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Medium,
-                color = TextPrimary,
-                modifier = Modifier.weight(1f)
-            )
-            IconButton(onClick = {
-                try {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(currentUrl)))
-                } catch (e: Exception) {
+            PageHeader(
+                title = title,
+                style = PageHeaderStyle.Compact,
+                onBack = onBack,
+                trailing = {
+                    IconButton(onClick = {
+                        try {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(currentUrl)))
+                        } catch (_: Exception) {
+                        }
+                    }) {
+                        Icon(
+                            imageVector = Icons.Default.Share,
+                            contentDescription = "浏览器打开",
+                            tint = colors.textPrimary
+                        )
+                    }
                 }
-            }) {
-                Icon(Icons.Default.Share, contentDescription = "浏览器打开", tint = TextPrimary)
-            }
+            )
         }
 
         // 底部补 navigationBars inset：网页区不下沉到导航栏之下，避免页尾内容被遮挡。
@@ -334,13 +339,15 @@ fun WebViewPage(
                 )
             } else {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("该链接不在允许的域名范围内", fontSize = 14.sp, color = TextTertiary)
+                    EmptyState(title = "该链接不在允许的域名范围内")
                 }
             }
 
             if (loadProgress in 1..99) {
                 LinearProgressIndicator(
                     progress = { loadProgress / 100f },
+                    color = primary,
+                    trackColor = colors.lineSubtle,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(2.dp)
@@ -350,7 +357,7 @@ fun WebViewPage(
 
             if (loading) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                    CircularProgressIndicator(color = primary)
                 }
             }
 
@@ -359,16 +366,9 @@ fun WebViewPage(
                     modifier = Modifier
                         .fillMaxWidth()
                         .align(Alignment.BottomCenter)
-                        .padding(12.dp)
+                        .padding(AppSpace.Space3)
                 ) {
-                    Surface(color = Color(0xFFFFF4E0), shape = RoundedCornerShape(10.dp)) {
-                        Text(
-                            text = loadError,
-                            fontSize = 12.sp,
-                            color = Color(0xFFB26A00),
-                            modifier = Modifier.padding(12.dp)
-                        )
-                    }
+                    StatusBanner(kind = StatusKind.Warning, text = loadError)
                 }
             }
         }
@@ -489,123 +489,119 @@ fun WebLoginPage(
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize().background(Color(0xFFF2F3F5))) {
-        // 顶栏：返回 / 标题 / 提取会话
-        // 顶部补 safeDrawing inset：本页为全屏页，避让状态栏与挖孔
-        Row(
+    val colors = LocalAppColors.current
+    val primary = MaterialTheme.colorScheme.primary
+
+    Column(modifier = Modifier.fillMaxSize().background(colors.pageFallback)) {
+        // 顶栏：返回 / 标题 / 刷新 / 提取会话（避让状态栏与挖孔）
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color.White)
+                .background(colors.sheetBg)
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "←",
-                fontSize = 20.sp,
-                color = TextPrimary,
-                modifier = Modifier
-                    .clickable {
-                        if (!exiting) {
-                            exiting = true
-                            onBack()
-                        }
+            PageHeader(
+                title = if (activeMode == "webvpn") "WebVPN 登录" else "教务系统登录",
+                subtitle = if (loginDetected) {
+                    "已检测到登录成功，请点击右上角「提取会话」"
+                } else {
+                    "登录完成后点击右侧按钮"
+                },
+                subtitleColor = if (loginDetected) primary else colors.textTertiary,
+                style = PageHeaderStyle.Compact,
+                onBack = {
+                    if (!exiting) {
+                        exiting = true
+                        onBack()
                     }
-                    .padding(8.dp)
-            )
-            Column(modifier = Modifier.weight(1f).padding(start = 4.dp)) {
-                Text(
-                    text = if (activeMode == "webvpn") "WebVPN 登录" else "教务系统登录",
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = TextPrimary
-                )
-                Text(
-                    text = if (loginDetected) {
-                        "已检测到登录成功，请点击右上角「提取会话」"
-                    } else {
-                        "登录完成后点击右侧按钮"
-                    },
-                    fontSize = 10.sp,
-                    color = if (loginDetected) MaterialTheme.colorScheme.primary else TextTertiary
-                )
-            }
-            Text(
-                text = "↻",
-                fontSize = 18.sp,
-                color = TextPrimary,
-                modifier = Modifier
-                    .clickable {
+                },
+                trailing = {
+                    IconButton(onClick = {
                         stuck = false
                         errorText = ""
                         loading = true
                         webViewRef?.reload()
+                    }) {
+                        Icon(
+                            imageVector = Icons.Filled.Refresh,
+                            contentDescription = "刷新",
+                            tint = colors.textPrimary
+                        )
                     }
-                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                    TextButton(onClick = {
+                        if (exiting) return@TextButton
+                        if (currentUrl.isNotEmpty() && isWebLoginPendingUrl(currentUrl)) {
+                            toastMsg = "当前仍在登录页，请先完成登录后再点击「提取会话」"
+                            return@TextButton
+                        }
+                        val cm = CookieManager.getInstance()
+                        cm.flush()
+                        var cookies = if (activeMode == "webvpn") {
+                            cm.getCookie("https://vpn.neuq.edu.cn/") ?: ""
+                        } else {
+                            cm.getCookie("http://jwxt.neuq.edu.cn/eams/homeExt.action") ?: ""
+                        }
+                        if (cookies.isEmpty() && activeMode == "eams") {
+                            cookies = cm.getCookie("http://jwxt.neuq.edu.cn/") ?: ""
+                        }
+                        if (cookies.isEmpty() && currentUrl.startsWith("http")) {
+                            cookies = cm.getCookie(currentUrl) ?: ""
+                        }
+                        if (cookies.isEmpty()) {
+                            toastMsg = "未取到 Cookie，请确认已完成登录"
+                        } else {
+                            exiting = true
+                            onSessionExtracted(activeMode, cookies)
+                        }
+                    }) {
+                        Text(
+                            text = "提取会话",
+                            fontSize = AppFontSize.Caption,
+                            fontWeight = if (loginDetected) FontWeight.Bold else FontWeight.SemiBold,
+                            color = primary
+                        )
+                    }
+                }
             )
-            TextButton(onClick = {
-                if (exiting) return@TextButton
-                if (currentUrl.isNotEmpty() && isWebLoginPendingUrl(currentUrl)) {
-                    toastMsg = "当前仍在登录页，请先完成登录后再点击「提取会话」"
-                    return@TextButton
-                }
-                val cm = CookieManager.getInstance()
-                cm.flush()
-                var cookies = if (activeMode == "webvpn") {
-                    cm.getCookie("https://vpn.neuq.edu.cn/") ?: ""
-                } else {
-                    cm.getCookie("http://jwxt.neuq.edu.cn/eams/homeExt.action") ?: ""
-                }
-                if (cookies.isEmpty() && activeMode == "eams") {
-                    cookies = cm.getCookie("http://jwxt.neuq.edu.cn/") ?: ""
-                }
-                if (cookies.isEmpty() && currentUrl.startsWith("http")) {
-                    cookies = cm.getCookie(currentUrl) ?: ""
-                }
-                if (cookies.isEmpty()) {
-                    toastMsg = "未取到 Cookie，请确认已完成登录"
-                } else {
-                    exiting = true
-                    onSessionExtracted(activeMode, cookies)
-                }
-            }) {
-                Text(
-                    "提取会话",
-                    fontSize = 13.sp,
-                    fontWeight = if (loginDetected) FontWeight.Bold else FontWeight.Normal,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
         }
 
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .background(colors.surfaceCard)
         ) {
-            Text(
-                text = currentUrl,
-                fontSize = 9.sp,
-                color = TextTertiary,
-                maxLines = 1,
-                modifier = Modifier.weight(1f)
-            )
-            Text(
-                text = if (activeMode == "webvpn") {
-                    "当前：WebVPN（点此切校园网直连）"
-                } else {
-                    "当前：校园网直连（点此切WebVPN）"
-                },
-                fontSize = 10.sp,
-                color = MaterialTheme.colorScheme.primary,
+            Row(
                 modifier = Modifier
-                    .padding(start = 8.dp)
-                    .clickable {
-                        activeMode = if (activeMode == "webvpn") "eams" else "webvpn"
-                    }
-                    .padding(horizontal = 6.dp, vertical = 2.dp)
-            )
+                    .fillMaxWidth()
+                    .padding(horizontal = AppSpace.Space3, vertical = AppSpace.Space1),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = currentUrl,
+                    fontSize = AppFontSize.Micro,
+                    color = colors.textTertiary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = if (activeMode == "webvpn") {
+                        "当前：WebVPN（切校园网直连）"
+                    } else {
+                        "当前：校园网直连（切WebVPN）"
+                    },
+                    fontSize = AppFontSize.Micro,
+                    fontWeight = FontWeight.Medium,
+                    color = primary,
+                    modifier = Modifier
+                        .padding(start = AppSpace.Space2)
+                        .clickable {
+                            activeMode = if (activeMode == "webvpn") "eams" else "webvpn"
+                        }
+                        .padding(horizontal = AppSpace.Space2, vertical = 2.dp)
+                )
+            }
+            HorizontalDivider(color = colors.lineSubtle, thickness = 1.dp)
         }
 
         // 底部补 navigationBars inset：登录页的提交按钮可能位于网页最下方，
@@ -729,6 +725,8 @@ fun WebLoginPage(
             if (loadProgress in 1..99) {
                 LinearProgressIndicator(
                     progress = { loadProgress / 100f },
+                    color = primary,
+                    trackColor = colors.lineSubtle,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(2.dp)
@@ -740,44 +738,38 @@ fun WebLoginPage(
                     modifier = Modifier
                         .fillMaxWidth()
                         .align(Alignment.BottomCenter)
-                        .padding(12.dp)
+                        .padding(AppSpace.Space3)
                 ) {
-                    Surface(
-                        color = Color(0xFFFFF4E0),
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
-                            Text(
-                                text = if (errorText.isNotEmpty()) {
-                                    errorText
-                                } else {
-                                    "网关未返回登录表单（停留在指纹校验页）。\n" +
-                                        "当前地址：${currentUrl.ifEmpty { "（未加载出地址）" }}"
-                                },
-                                fontSize = 12.sp,
-                                color = Color(0xFFB26A00)
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Row {
+                    StatusBanner(
+                        kind = StatusKind.Warning,
+                        text = if (errorText.isNotEmpty()) {
+                            errorText
+                        } else {
+                            "网关未返回登录表单（停留在指纹校验页）。\n" +
+                                "当前地址：${currentUrl.ifEmpty { "（未加载出地址）" }}"
+                        },
+                        extraContent = {
+                            Row(horizontalArrangement = Arrangement.spacedBy(AppSpace.Space5)) {
                                 Text(
                                     text = "在浏览器中打开",
-                                    fontSize = 13.sp,
-                                    color = MaterialTheme.colorScheme.primary,
+                                    fontSize = AppFontSize.Caption,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = primary,
                                     modifier = Modifier.clickable {
                                         try {
                                             context.startActivity(
                                                 Intent(Intent.ACTION_VIEW, Uri.parse(loginUrl))
                                             )
-                                        } catch (e: Exception) {
+                                        } catch (_: Exception) {
                                             toastMsg = "无法打开浏览器"
                                         }
                                     }
                                 )
-                                Spacer(modifier = Modifier.width(20.dp))
                                 Text(
                                     text = "重试",
-                                    fontSize = 13.sp,
-                                    color = MaterialTheme.colorScheme.primary,
+                                    fontSize = AppFontSize.Caption,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = primary,
                                     modifier = Modifier.clickable {
                                         stuck = false
                                         errorText = ""
@@ -786,29 +778,28 @@ fun WebLoginPage(
                                     }
                                 )
                             }
-                            Spacer(modifier = Modifier.height(6.dp))
                             Text(
                                 text = com.yuruan.neuqassist.data.BuildInfo.display(),
-                                fontSize = 10.sp,
-                                color = TextTertiary
+                                fontSize = AppFontSize.Micro,
+                                color = colors.textTertiary
                             )
                         }
-                    }
+                    )
                 }
             }
             if (loading) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                        Spacer(modifier = Modifier.height(12.dp))
+                        CircularProgressIndicator(color = primary)
+                        Spacer(modifier = Modifier.height(AppSpace.Space3))
                         Text(
                             text = if (activeMode == "webvpn") {
                                 "正在打开 WebVPN 登录页…"
                             } else {
                                 "正在打开教务登录页…"
                             },
-                            fontSize = 13.sp,
-                            color = TextTertiary
+                            fontSize = AppFontSize.Caption,
+                            color = colors.textSecondary
                         )
                     }
                 }
@@ -829,12 +820,12 @@ fun WebLoginPage(
                 .padding(bottom = 60.dp),
             contentAlignment = Alignment.BottomCenter
         ) {
-            Surface(color = Color(0xCC000000), shape = RoundedCornerShape(8.dp)) {
+            Surface(color = colors.toastBg, shape = RoundedCornerShape(AppRadius.Sm)) {
                 Text(
                     text = toastMsg,
-                    fontSize = 13.sp,
-                    color = Color.White,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                    fontSize = AppFontSize.Caption,
+                    color = colors.textOnAccent,
+                    modifier = Modifier.padding(horizontal = AppSpace.Space4, vertical = AppSpace.Space2)
                 )
             }
         }
