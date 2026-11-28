@@ -543,7 +543,8 @@ private fun PersonalizeSheet(
                             fontSize = AppFontSize.Caption,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                             color = if (selected) colors.textPrimary else colors.textSecondary,
-                            maxLines = 1
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }

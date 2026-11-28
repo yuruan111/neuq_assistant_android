@@ -368,6 +368,8 @@ private fun BuildingCard(
                 fontSize = AppFontSize.Headline,
                 fontWeight = FontWeight.Bold,
                 color = colors.textPrimary,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false)
             )
             if (group.campus.isNotEmpty()) {

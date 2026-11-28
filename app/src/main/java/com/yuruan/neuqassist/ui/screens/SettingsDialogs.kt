@@ -8,6 +8,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -63,6 +65,7 @@ import com.yuruan.neuqassist.ui.theme.LocalAppColors
 /**
  * 空教室查询页的高级设置半模态 —— 移植自 HarmonyOS 端 Index.ets 的 settingsPanel
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ClassroomSettingsDialog(
     username: String,
@@ -132,9 +135,10 @@ fun ClassroomSettingsDialog(
                     fontSize = AppFontSize.Caption,
                     color = colors.textSecondary
                 )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(AppSpace.Space2)
+                androidx.compose.foundation.layout.FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(AppSpace.Space2),
+                    verticalArrangement = Arrangement.spacedBy(AppSpace.Space1)
                 ) {
                     val radioColors = RadioButtonDefaults.colors(
                         selectedColor = primary,

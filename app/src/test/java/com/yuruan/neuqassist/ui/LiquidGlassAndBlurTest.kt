@@ -1,6 +1,8 @@
 package com.yuruan.neuqassist.ui
 
 import com.yuruan.neuqassist.ui.theme.CourseColors
+import com.yuruan.neuqassist.ui.theme.CourseColorsDark
+import com.yuruan.neuqassist.ui.theme.CourseColorsLight
 import com.yuruan.neuqassist.ui.theme.CoursePalette
 import com.yuruan.neuqassist.ui.theme.courseColorSpecAt
 import org.junit.Assert.assertEquals
@@ -54,11 +56,15 @@ class LiquidGlassAndBlurTest {
     @Test
     fun mapsCourseColorSpecsSafelyForAllIndices() {
         assertEquals(8, CourseColors.size)
+        assertEquals(CourseColorsLight, CourseColors)
+        assertEquals(8, CourseColorsDark.size)
         assertEquals(CourseColors.map { it.solid }, CoursePalette)
         assertEquals(CourseColors[0], courseColorSpecAt(0))
         assertEquals(CourseColors[7], courseColorSpecAt(7))
         assertEquals(CourseColors[0], courseColorSpecAt(8))
         assertEquals(CourseColors[7], courseColorSpecAt(-1))
         assertEquals(CourseColors[5], courseColorSpecAt(-3))
+        assertEquals(CourseColorsDark[0], courseColorSpecAt(8, darkTheme = true))
+        assertEquals(CourseColorsDark[7], courseColorSpecAt(-1, darkTheme = true))
     }
 }

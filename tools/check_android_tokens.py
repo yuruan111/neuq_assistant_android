@@ -65,8 +65,10 @@ LEGACY_THEME_TOKENS = (
 RAW_COLOR_RE = re.compile(r"\bColor\s*\(\s*0x[0-9A-Fa-f]+")
 LEGACY_TOKEN_RE = re.compile(r"\b(" + "|".join(LEGACY_THEME_TOKENS) + r")\b")
 SP_RE = re.compile(r"\b(\d+(?:\.\d+)?)\.sp\b")
+NAMED_SP_RE = re.compile(r"\bAppFontSize\.([A-Za-z0-9_]+)\b")
 ROUNDED_SHAPE_RE = re.compile(r"RoundedCornerShape\(([^)]*)\)")
 DP_RE = re.compile(r"\b(\d+(?:\.\d+)?)\.dp\b")
+NAMED_RAD_RE = re.compile(r"\bAppRadius\.([A-Za-z0-9_]+)\b")
 
 
 def strip_line_comments(lines: list[str]) -> list[tuple[int, str, str]]:
@@ -119,7 +121,9 @@ def scan_kotlin() -> dict:
     raw_color_hits: list[str] = []
     legacy_token_hits: list[str] = []
     sp_values: dict[str, set[str]] = {}
+    named_sp_values: set[str] = set()
     radii_values: dict[str, set[str]] = {}
+    named_radii_values: set[str] = set()
 
     for path in sorted(SRC_DIR.rglob("*.kt")):
         rel = path.relative_to(ROOT).as_posix()
@@ -139,16 +143,22 @@ def scan_kotlin() -> dict:
                     for m in SP_RE.finditer(code):
                         val = m.group(1)
                         sp_values.setdefault(val, set()).add(f"{rel}:{line_no}")
+                    for m in NAMED_SP_RE.finditer(code):
+                        named_sp_values.add(m.group(1))
                     for sm in ROUNDED_SHAPE_RE.finditer(code):
                         for dm in DP_RE.finditer(sm.group(1)):
                             val = dm.group(1)
                             radii_values.setdefault(val, set()).add(f"{rel}:{line_no}")
+                        for nm in NAMED_RAD_RE.finditer(sm.group(1)):
+                            named_radii_values.add(nm.group(1))
 
     return {
         "raw_color_hits": raw_color_hits,
         "legacy_token_hits": legacy_token_hits,
         "sp_values": sp_values,
+        "named_sp_values": named_sp_values,
         "radii_values": radii_values,
+        "named_radii_values": named_radii_values,
     }
 
 
@@ -166,16 +176,18 @@ def main() -> int:
 
     raw_count = len(stats["raw_color_hits"])
     legacy_count = len(stats["legacy_token_hits"])
-    sp_count = len(stats["sp_values"])
-    radii_count = len(stats["radii_values"])
+    sp_count = len(stats["sp_values"]) + len(stats["named_sp_values"])
+    radii_count = len(stats["radii_values"]) + len(stats["named_radii_values"])
 
     print(
         "Android Token Gate: "
         f"gradle_issues={len(gradle_issues)}, "
         f"raw_colors={raw_count}/{args.max_raw_colors}, "
         f"legacy_tokens={legacy_count}/{args.max_legacy_tokens}, "
-        f"non_grid_sp={sp_count}/{args.max_font_sizes} {sorted(stats['sp_values'].keys())}, "
-        f"non_grid_radii={radii_count}/{args.max_radii} {sorted(stats['radii_values'].keys())}"
+        f"non_grid_sp={sp_count}/{args.max_font_sizes} "
+        f"(raw={sorted(stats['sp_values'].keys())}, tokens={sorted(stats['named_sp_values'])}), "
+        f"non_grid_radii={radii_count}/{args.max_radii} "
+        f"(raw={sorted(stats['radii_values'].keys())}, tokens={sorted(stats['named_radii_values'])})"
     )
 
     if args.verbose or gradle_issues or raw_count > args.max_raw_colors or legacy_count > args.max_legacy_tokens:
