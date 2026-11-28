@@ -51,7 +51,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -70,18 +69,7 @@ import com.yuruan.neuqassist.data.Personalize
 import com.yuruan.neuqassist.data.TimeSlot
 import com.yuruan.neuqassist.data.layoutCourseBlocks
 import com.yuruan.neuqassist.data.splitCoursePlace
-import com.yuruan.neuqassist.ui.theme.ScheduleBreakLine
-import com.yuruan.neuqassist.ui.theme.ScheduleFoldPillBg
-import com.yuruan.neuqassist.ui.theme.ScheduleGridDashNormal
-import com.yuruan.neuqassist.ui.theme.ScheduleGridDashSolid
-import com.yuruan.neuqassist.ui.theme.SchedulePastBar
-import com.yuruan.neuqassist.ui.theme.SchedulePastBg
-import com.yuruan.neuqassist.ui.theme.SchedulePastText
-import com.yuruan.neuqassist.ui.theme.ScheduleRestBadge
-import com.yuruan.neuqassist.ui.theme.ScheduleTextPrimary
-import com.yuruan.neuqassist.ui.theme.ScheduleTextSecondary
-import com.yuruan.neuqassist.ui.theme.ScheduleTextTertiary
-import com.yuruan.neuqassist.ui.theme.ScheduleWorkBadge
+import com.yuruan.neuqassist.ui.theme.LocalAppColors
 import com.yuruan.neuqassist.ui.theme.courseColorSpecAt
 
 /**
@@ -161,11 +149,13 @@ fun CourseGridView(
     bottomAvoidPadding: Dp = 0.dp,
     availableHeight: Dp = 480.dp
 ) {
+    val colors = LocalAppColors.current
     val slotCount = if (timeSlots.isEmpty()) 12 else timeSlots.size
-    val dashLineColor = if (lineWeightSolid) ScheduleGridDashSolid else ScheduleGridDashNormal
+    val dashLineColor = if (lineWeightSolid) colors.gridDashSolid else colors.gridDashNormal
     val layouts = layoutCourseBlocks(courses)
     val visibleDays = resolveVisibleDayCount(courses, autoHideWeekend)
     val accent = MaterialTheme.colorScheme.primary
+    val todayColTint = accent.copy(alpha = if (colors.isDark) 0.09f else 0.06f)
     val currentOnBlankDoubleTap by rememberUpdatedState(onBlankDoubleTap)
     var eveningExpanded by remember(courses) { mutableStateOf(false) }
 
@@ -230,7 +220,7 @@ fun CourseGridView(
                         text = monthLabel,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = ScheduleTextTertiary,
+                        color = colors.textTertiary,
                         maxLines = 1
                     )
                 }
@@ -254,7 +244,7 @@ fun CourseGridView(
                                     RoundedCornerShape(0.dp)
                                 }
                             )
-                            .background(if (isToday) accent.copy(alpha = 0.06f) else Color.Transparent),
+                            .background(if (isToday) todayColTint else Color.Transparent),
                         contentAlignment = Alignment.Center
                     ) {
                         Column(
@@ -266,14 +256,14 @@ fun CourseGridView(
                                     text = DAY_CHARS[d],
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (isToday) accent else ScheduleTextSecondary
+                                    color = if (isToday) accent else colors.textSecondary
                                 )
                                 if (d < restFlags.size && restFlags[d]) {
                                     Text(
                                         text = " 休",
                                         fontSize = 9.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = ScheduleRestBadge
+                                        color = colors.badgeRest
                                     )
                                 }
                                 if (d < workFlags.size && workFlags[d]) {
@@ -281,7 +271,7 @@ fun CourseGridView(
                                         text = " 班",
                                         fontSize = 9.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = ScheduleWorkBadge
+                                        color = colors.badgeWork
                                     )
                                 }
                             }
@@ -298,7 +288,7 @@ fun CourseGridView(
                                     text = dayText,
                                     fontSize = 10.5.sp,
                                     fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isToday) Color.White else ScheduleTextTertiary,
+                                    color = if (isToday) colors.textOnAccent else colors.textTertiary,
                                     maxLines = 1,
                                     softWrap = false
                                 )
@@ -340,7 +330,7 @@ fun CourseGridView(
                                             .fillMaxHeight()
                                             .padding(horizontal = 1.dp)
                                             .background(
-                                                if (d == todayIndex) accent.copy(alpha = 0.06f)
+                                                if (d == todayIndex) todayColTint
                                                 else Color.Transparent
                                             )
                                     )
@@ -416,14 +406,14 @@ fun CourseGridView(
                                         text = "${i + 1}",
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (isActiveSlot) accent else ScheduleTextPrimary,
+                                        color = if (isActiveSlot) accent else colors.textPrimary,
                                         maxLines = 1
                                     )
                                     Text(
                                         text = timeSlots.getOrNull(i)?.startTime ?: "",
                                         fontSize = 8.5.sp,
                                         fontFamily = FontFamily.Monospace,
-                                        color = ScheduleTextTertiary,
+                                        color = colors.textTertiary,
                                         maxLines = 1,
                                         softWrap = false
                                     )
@@ -443,7 +433,7 @@ fun CourseGridView(
                                     text = "晚",
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = ScheduleTextTertiary
+                                    color = colors.textTertiary
                                 )
                             }
                         }
@@ -467,7 +457,7 @@ fun CourseGridView(
                                     fontSize = 8.5.sp,
                                     fontFamily = FontFamily.Monospace,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color.White,
+                                    color = colors.textOnAccent,
                                     maxLines = 1,
                                     softWrap = false,
                                     lineHeight = 10.sp
@@ -491,20 +481,20 @@ fun CourseGridView(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(1.dp)
-                                    .background(ScheduleBreakLine)
+                                    .background(colors.breakLine)
                             )
                             Text(
                                 text = gap.label,
                                 fontSize = 9.5.sp,
                                 fontWeight = FontWeight.Medium,
-                                color = ScheduleTextTertiary,
+                                color = colors.textTertiary,
                                 maxLines = 1
                             )
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(1.dp)
-                                    .background(ScheduleBreakLine)
+                                    .background(colors.breakLine)
                             )
                         }
                     }
@@ -601,7 +591,7 @@ fun CourseGridView(
                                     .padding(horizontal = 4.dp, vertical = 4.dp)
                                     .fillMaxHeight()
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(ScheduleFoldPillBg)
+                                    .background(colors.foldPillBg)
                                     .clickable { eveningExpanded = true },
                                 contentAlignment = Alignment.Center
                             ) {
@@ -612,7 +602,7 @@ fun CourseGridView(
                                     Text(
                                         text = "${metrics.eveningFoldStartSection}–${metrics.eveningFoldEndSection} 节 本周无课",
                                         fontSize = 11.sp,
-                                        color = ScheduleTextSecondary,
+                                        color = colors.textSecondary,
                                         maxLines = 1
                                     )
                                     Canvas(modifier = Modifier.size(10.dp)) {
@@ -623,7 +613,7 @@ fun CourseGridView(
                                         }
                                         drawPath(
                                             path = path,
-                                            color = ScheduleTextSecondary,
+                                            color = colors.textSecondary,
                                             style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round)
                                         )
                                     }
@@ -643,10 +633,10 @@ fun CourseGridView(
                         Text(
                             text = "收起 ${metrics.eveningFoldStartSection}–${metrics.eveningFoldEndSection} 节",
                             fontSize = 11.sp,
-                            color = ScheduleTextSecondary,
+                            color = colors.textSecondary,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(ScheduleFoldPillBg)
+                                .background(colors.foldPillBg)
                                 .clickable { eveningExpanded = false }
                                 .padding(horizontal = 12.dp, vertical = 5.dp)
                         )
@@ -658,7 +648,7 @@ fun CourseGridView(
                     Text(
                         text = bottomHintText,
                         fontSize = 11.sp,
-                        color = ScheduleTextTertiary,
+                        color = colors.textTertiary,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )
                 }
@@ -670,7 +660,7 @@ fun CourseGridView(
     }
 }
 
-/** 单个课程块（支持柔和浅底/经典实色 + 已上完/进行中/下节状态视觉 + 标准/隐藏教师/仅看教师） */
+/** 单个课程块（支持柔和浅底/经典实色 + 已上完/进行中/下节状态视觉 + 浅深双套配色） */
 @Composable
 private fun CourseBlock(
     layout: CourseBlockLayout,
@@ -684,8 +674,9 @@ private fun CourseBlock(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = LocalAppColors.current
     val course = layout.course
-    val spec = courseColorSpecAt(course.colorIndex)
+    val spec = courseColorSpecAt(course.colorIndex, darkTheme = colors.isDark)
     val isSolid = Personalize.normalizeCardStyle(cardStyle) == Personalize.CARD_STYLE_SOLID
     val isPast = stateInfo.state == CourseTimeState.PAST
     val isOngoing = stateInfo.state == CourseTimeState.ONGOING
@@ -693,19 +684,19 @@ private fun CourseBlock(
 
     val bgColor = when {
         isSolid -> spec.solid
-        isPast -> SchedulePastBg
-        isOngoing -> lerp(Color.White, spec.bar, 0.24f)
+        isPast -> colors.pastBg
+        isOngoing -> spec.ongoingBg
         else -> spec.bg
     }
-    val barColor = if (isPast) SchedulePastBar else spec.bar
+    val barColor = if (isPast) colors.pastBar else spec.bar
     val fgColor = when {
-        isSolid -> Color.White
-        isPast -> SchedulePastText
+        isSolid -> colors.textOnAccent
+        isPast -> colors.pastText
         else -> spec.text
     }
     val shape = RoundedCornerShape(cardRadiusDp.dp)
     val cardAlpha = if (isSolid && isPast) 0.42f else if (!isSolid && isPast) 0.85f else 1f
-    val ongoingBorderColor = if (isSolid) Color.White.copy(alpha = 0.88f) else spec.bar
+    val ongoingBorderColor = if (isSolid) colors.textOnAccent.copy(alpha = 0.88f) else spec.bar
 
     Box(
         modifier = modifier
@@ -749,7 +740,7 @@ private fun CourseBlock(
                 animationSpec = infiniteRepeatable(tween(1100), RepeatMode.Reverse),
                 label = "pulseHalo"
             )
-            val dotColor = if (isSolid) Color.White else spec.bar
+            val dotColor = if (isSolid) colors.textOnAccent else spec.bar
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
@@ -833,7 +824,7 @@ private fun CourseBlock(
                                 text = "下节",
                                 fontSize = 8.5.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White,
+                                color = colors.textOnAccent,
                                 maxLines = 1,
                                 lineHeight = 10.sp
                             )
@@ -910,8 +901,8 @@ private fun CourseBlock(
         }
 
         if (isOngoing) {
-            val trackColor = if (isSolid) Color.White.copy(alpha = 0.28f) else spec.bar.copy(alpha = 0.22f)
-            val fillColor = if (isSolid) Color.White else spec.bar
+            val trackColor = if (isSolid) colors.textOnAccent.copy(alpha = 0.28f) else spec.bar.copy(alpha = 0.22f)
+            val fillColor = if (isSolid) colors.textOnAccent else spec.bar
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomStart)

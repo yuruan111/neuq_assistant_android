@@ -1,5 +1,6 @@
 package com.yuruan.neuqassist.ui.theme
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -11,7 +12,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 
 /**
  * 全局语义配色系统 —— 对齐 HarmonyOS 端 base/color.json + dark/color.json、ScheduleTheme.ets 与 mockup.html。
@@ -242,45 +242,6 @@ fun courseColorSpecAt(index: Int, darkTheme: Boolean = false): CourseColorSpec {
 /** WakeUp 风格饱和课程配色（供课程预览圆点与编辑色板使用） */
 val CoursePalette: List<Color> = CourseColorsLight.map { it.solid }
 
-// ===== 过渡期保留旧常量（A2-A4 逐步替换后于 A5 清零并删除） =====
-val TextPrimary = Color(0xFF182431)
-val TextSecondary = Color(0x66182431)
-val TextTertiary = Color(0x99182431)
-val CardBg = Color(0xFFFFFFFF)
-val PageBg = Color(0xFFF2F3F5)
-val SurfaceLight = Color(0xFFF1F3F5)
-val SurfaceGrey = Color(0xFFF7F8FA)
-val ErrorRed = Color(0xFFE53935)
-val ErrorRedDeep = Color(0xFFD83931)
-val WarnOrange = Color(0xFFB26A00)
-val WarnBg = Color(0xFFFFF4E0)
-val CampusSouthBg = Color(0xFFFAEEDA)
-val CampusSouthText = Color(0xFF854F0B)
-val CampusMainBg = Color(0xFFE6F1FB)
-val CampusMainText = Color(0xFF185FA5)
-val ScheduleTextPrimary = Color(0xFF1F2330)
-val ScheduleTextSecondary = Color(0xFF6B7080)
-val ScheduleTextTertiary = Color(0xFFA3A7B3)
-val ScheduleGridDashNormal = Color(0x121F2330)
-val ScheduleGridDashSolid = Color(0x211F2330)
-val SchedulePanelBg = Color(0xA8FFFFFF)
-val SchedulePanelShadow = Color(0x163C285A)
-val ScheduleOverlayTop = Color(0xFFFAF6FC)
-val ScheduleOverlayBottom = Color(0xFFFDF6FA)
-val GlassBorderTopLeft = Color(0xEBFFFFFF)
-val GlassBorderMid = Color(0x2EFFFFFF)
-val GlassBorderBottomRight = Color(0xA6FFFFFF)
-val GlassTopHighlight = Color(0x59FFFFFF)
-val GlassFallbackSurface = Color(0xBDFAFBFD)
-val GlassShadowColor = Color(0x1F3C285A)
-val ScheduleRestBadge = Color(0xFFFA5151)
-val ScheduleWorkBadge = Color(0xFF576B95)
-val SchedulePastBg = Color(0x88E5E7EE)
-val SchedulePastBar = Color(0xFFA7ADBA)
-val SchedulePastText = Color(0xFF7B8190)
-val ScheduleFoldPillBg = Color(0x141F2330)
-val ScheduleBreakLine = Color(0x141F2330)
-
 private fun buildColorScheme(colors: AppColors, primary: Color) = if (colors.isDark) {
     darkColorScheme(
         primary = primary,
@@ -328,7 +289,7 @@ private fun buildTypography(colors: AppColors) = Typography(
 
 @Composable
 fun NEUQTheme(
-    darkTheme: Boolean = false,
+    darkTheme: Boolean = isSystemInDarkTheme(),
     /** 主题强调色（个性化设置 → 主题配色；默认蓝 = #007DFF） */
     primary: Color = PrimaryBlue,
     content: @Composable () -> Unit
@@ -341,16 +302,4 @@ fun NEUQTheme(
             content = content
         )
     }
-}
-
-/** 过渡期通用尺寸（新组件请优先使用 AppTokens.kt 中的 AppSpace / AppRadius / AppFontSize） */
-object Dimens {
-    val screenPadding = 16.dp
-    val cardPadding = 12.dp
-    val cardRadius = 12.dp
-    val chipRadius = 16.dp
-    val smallRadius = 8.dp
-    val gapSmall = 6.dp
-    val gapMedium = 10.dp
-    val gapLarge = 12.dp
 }

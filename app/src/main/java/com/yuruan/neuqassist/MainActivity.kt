@@ -21,6 +21,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -139,7 +140,7 @@ class MainActivity : ComponentActivity() {
             // 主题强调色由个性化设置驱动（对应 hap AppStorage 的 themePrimary）：
             // 切换预设时整个 setContent 重组，底栏选中态 / 按钮 / 滑块 / 课表今日态全部联动
             val vm: MainViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
-            val darkTheme = false // A5 放开随系统自动切换深色模式
+            val darkTheme = isSystemInDarkTheme()
             NEUQTheme(darkTheme = darkTheme, primary = vm.themePrimary) {
                 DisposableEffect(darkTheme) {
                     enableEdgeToEdge(

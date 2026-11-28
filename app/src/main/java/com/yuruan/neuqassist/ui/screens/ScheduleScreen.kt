@@ -95,15 +95,7 @@ import com.yuruan.neuqassist.ui.theme.AppMotion
 import com.yuruan.neuqassist.ui.theme.AppRadius
 import com.yuruan.neuqassist.ui.theme.AppSpace
 import com.yuruan.neuqassist.ui.theme.CoursePalette
-import com.yuruan.neuqassist.ui.theme.GlassBorderBottomRight
-import com.yuruan.neuqassist.ui.theme.GlassBorderMid
-import com.yuruan.neuqassist.ui.theme.GlassBorderTopLeft
 import com.yuruan.neuqassist.ui.theme.LocalAppColors
-import com.yuruan.neuqassist.ui.theme.SchedulePanelBg
-import com.yuruan.neuqassist.ui.theme.SchedulePanelShadow
-import com.yuruan.neuqassist.ui.theme.ScheduleTextPrimary
-import com.yuruan.neuqassist.ui.theme.ScheduleTextSecondary
-import com.yuruan.neuqassist.ui.theme.ScheduleTextTertiary
 import java.util.Calendar
 import java.util.Date
 import kotlinx.coroutines.delay
@@ -240,9 +232,10 @@ fun ScheduleScreen(
     val displayWeek = ScheduleViewUtil.pageToWeek(pagerState.currentPage, maxWeek)
 
     // 根布局透明：全局背景（自定义/内置图 + 保护层）由 MainActivity 统一渲染后透出
+    val colors = LocalAppColors.current
     val primary = MaterialTheme.colorScheme.primary
     val headerParts = remember(headDateText) { headDateText.split(" ", limit = 2) }
-    val panelShape = RoundedCornerShape(22.dp)
+    val panelShape = RoundedCornerShape(AppRadius.Lg)
 
     Column(
         modifier = modifier
@@ -258,9 +251,9 @@ fun ScheduleScreen(
                 text = buildAnnotatedString {
                     withStyle(
                         SpanStyle(
-                            fontSize = 28.sp,
+                            fontSize = AppFontSize.Display,
                             fontWeight = FontWeight.ExtraBold,
-                            color = ScheduleTextPrimary
+                            color = colors.textPrimary
                         )
                     ) {
                         append(headerParts.getOrElse(0) { headDateText })
@@ -270,9 +263,9 @@ fun ScheduleScreen(
                         append("  ")
                         withStyle(
                             SpanStyle(
-                                fontSize = 17.sp,
+                                fontSize = AppFontSize.Headline,
                                 fontWeight = FontWeight.SemiBold,
-                                color = ScheduleTextSecondary
+                                color = colors.textSecondary
                             )
                         ) {
                             append(weekdayPart)
@@ -297,14 +290,14 @@ fun ScheduleScreen(
                     Box(
                         modifier = Modifier
                             .height(30.dp)
-                            .clip(RoundedCornerShape(15.dp))
-                            .background(primary.copy(alpha = 0.14f))
+                            .clip(RoundedCornerShape(AppRadius.Full))
+                            .background(primary.copy(alpha = if (colors.isDark) 0.22f else 0.14f))
                             .padding(horizontal = 10.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = "第${displayWeek}周",
-                            fontSize = 12.sp,
+                            fontSize = AppFontSize.Caption,
                             fontWeight = FontWeight.Bold,
                             color = primary,
                             maxLines = 1
@@ -315,10 +308,10 @@ fun ScheduleScreen(
                     if (displayWeek != realWeek) {
                         LiquidGlassSurface(
                             backdrop = wallpaperBackdrop,
-                            shape = RoundedCornerShape(15.dp),
+                            shape = RoundedCornerShape(AppRadius.Full),
                             cornerRadius = 15.dp,
                             blurRadius = 12.dp,
-                            tint = Color.White.copy(alpha = 0.36f),
+                            tint = colors.glassButtonTint,
                             refractionStrength = 8.dp,
                             shadowElevation = 4.dp,
                             pressable = true,
@@ -327,7 +320,7 @@ fun ScheduleScreen(
                         ) {
                             Text(
                                 text = "回到本周",
-                                fontSize = 11.5.sp,
+                                fontSize = AppFontSize.Caption,
                                 fontWeight = FontWeight.SemiBold,
                                 color = primary,
                                 maxLines = 1,
@@ -344,7 +337,7 @@ fun ScheduleScreen(
                                 modifier = Modifier
                                     .height(30.dp)
                                     .glassPressBounce(activeInteraction)
-                                    .clip(RoundedCornerShape(15.dp))
+                                    .clip(RoundedCornerShape(AppRadius.Full))
                                     .background(primary)
                                     .clickable(
                                         interactionSource = activeInteraction,
@@ -355,19 +348,19 @@ fun ScheduleScreen(
                             ) {
                                 Text(
                                     text = "看课程",
-                                    fontSize = 11.5.sp,
+                                    fontSize = AppFontSize.Caption,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = Color.White,
+                                    color = colors.textOnAccent,
                                     maxLines = 1
                                 )
                             }
                         } else {
                             LiquidGlassSurface(
                                 backdrop = wallpaperBackdrop,
-                                shape = RoundedCornerShape(15.dp),
+                                shape = RoundedCornerShape(AppRadius.Full),
                                 cornerRadius = 15.dp,
                                 blurRadius = 12.dp,
-                                tint = Color.White.copy(alpha = 0.36f),
+                                tint = colors.glassButtonTint,
                                 refractionStrength = 8.dp,
                                 shadowElevation = 4.dp,
                                 pressable = true,
@@ -376,7 +369,7 @@ fun ScheduleScreen(
                             ) {
                                 Text(
                                     text = "看教师",
-                                    fontSize = 11.5.sp,
+                                    fontSize = AppFontSize.Caption,
                                     fontWeight = FontWeight.SemiBold,
                                     color = primary,
                                     maxLines = 1,
@@ -404,7 +397,7 @@ fun ScheduleScreen(
                         shape = CircleShape,
                         cornerRadius = 18.dp,
                         blurRadius = 12.dp,
-                        tint = Color.White.copy(alpha = 0.36f),
+                        tint = colors.glassButtonTint,
                         refractionStrength = 10.dp,
                         shadowElevation = 6.dp,
                         pressable = true,
@@ -416,9 +409,9 @@ fun ScheduleScreen(
                             val cy = size.height / 2f
                             val cx = size.width / 2f
                             val gap = 5.2.dp.toPx()
-                            drawCircle(ScheduleTextPrimary, radius = r, center = Offset(cx - gap, cy))
-                            drawCircle(ScheduleTextPrimary, radius = r, center = Offset(cx, cy))
-                            drawCircle(ScheduleTextPrimary, radius = r, center = Offset(cx + gap, cy))
+                            drawCircle(colors.textPrimary, radius = r, center = Offset(cx - gap, cy))
+                            drawCircle(colors.textPrimary, radius = r, center = Offset(cx, cy))
+                            drawCircle(colors.textPrimary, radius = r, center = Offset(cx + gap, cy))
                         }
                     }
                 }
@@ -435,18 +428,18 @@ fun ScheduleScreen(
                     elevation = 10.dp,
                     shape = panelShape,
                     clip = false,
-                    ambientColor = SchedulePanelShadow,
-                    spotColor = SchedulePanelShadow
+                    ambientColor = colors.shadowPanel,
+                    spotColor = colors.shadowPanel
                 )
                 .clip(panelShape)
-                .background(SchedulePanelBg)
+                .background(colors.surfaceGlass)
                 .border(
                     width = 1.dp,
                     brush = Brush.linearGradient(
-                        0f to GlassBorderTopLeft,
-                        0.38f to GlassBorderMid,
-                        0.62f to GlassBorderMid,
-                        1f to GlassBorderBottomRight
+                        0f to colors.glassBorderTL,
+                        0.38f to colors.glassBorderMid,
+                        0.62f to colors.glassBorderMid,
+                        1f to colors.glassBorderBR
                     ),
                     shape = panelShape
                 )
@@ -507,28 +500,29 @@ fun ScheduleScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(24.dp),
+                        .padding(AppSpace.Space6),
                     contentAlignment = Alignment.Center
                 ) {
                     Surface(
-                        color = Color(0xE6FFFFFF),
-                        shape = RoundedCornerShape(14.dp)
+                        color = colors.surfaceCard,
+                        shape = RoundedCornerShape(AppRadius.Md),
+                        border = BorderStroke(1.dp, colors.borderGlass)
                     ) {
                         Column(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                            modifier = Modifier.padding(horizontal = AppSpace.Space4, vertical = AppSpace.Space3),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                            verticalArrangement = Arrangement.spacedBy(AppSpace.Space1)
                         ) {
                             Text(
                                 text = "当前暂无课程",
-                                fontSize = 14.sp,
+                                fontSize = AppFontSize.Body,
                                 fontWeight = FontWeight.Medium,
-                                color = ScheduleTextSecondary
+                                color = colors.textSecondary
                             )
                             Text(
                                 text = "点击右上角「⋯」导入或手动添加课程",
-                                fontSize = 11.sp,
-                                color = ScheduleTextTertiary
+                                fontSize = AppFontSize.Micro,
+                                color = colors.textTertiary
                             )
                         }
                     }
@@ -545,14 +539,15 @@ private fun WeekSegmentedGlassPill(
     onPrev: () -> Unit,
     onNext: () -> Unit
 ) {
+    val colors = LocalAppColors.current
     val prevInteraction = remember { MutableInteractionSource() }
     val nextInteraction = remember { MutableInteractionSource() }
     LiquidGlassSurface(
         backdrop = backdrop,
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(AppRadius.Full),
         cornerRadius = 18.dp,
         blurRadius = 12.dp,
-        tint = Color.White.copy(alpha = 0.36f),
+        tint = colors.glassButtonTint,
         refractionStrength = 10.dp,
         shadowElevation = 6.dp,
         modifier = Modifier
@@ -578,7 +573,7 @@ private fun WeekSegmentedGlassPill(
                 Icon(
                     painter = painterResource(com.yuruan.neuqassist.R.drawable.ic_week_prev),
                     contentDescription = "上一周",
-                    tint = ScheduleTextPrimary,
+                    tint = colors.textPrimary,
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -586,7 +581,7 @@ private fun WeekSegmentedGlassPill(
                 modifier = Modifier
                     .width(1.dp)
                     .height(18.dp)
-                    .background(ScheduleTextPrimary.copy(alpha = 0.09f))
+                    .background(colors.lineSubtle)
             )
             Box(
                 modifier = Modifier
@@ -603,7 +598,7 @@ private fun WeekSegmentedGlassPill(
                 Icon(
                     painter = painterResource(com.yuruan.neuqassist.R.drawable.ic_week_next),
                     contentDescription = "下一周",
-                    tint = ScheduleTextPrimary,
+                    tint = colors.textPrimary,
                     modifier = Modifier.size(18.dp)
                 )
             }
