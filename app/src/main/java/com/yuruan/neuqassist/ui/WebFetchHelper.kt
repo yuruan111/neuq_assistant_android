@@ -333,4 +333,89 @@ object WebFetchHelper {
             }
         }
     }
+
+    // ===== 学业同源注入通道（assets/academic_inject.js） =====
+
+    data class AcademicXhrResponse(
+        val status: Int,
+        val url: String,
+        val body: String,
+        val error: String = ""
+    )
+
+    @Volatile
+    private var cachedAcademicScript: String? = null
+
+    private suspend fun loadAcademicInjectScript(context: android.content.Context): String {
+        cachedAcademicScript?.let { return it }
+        return withContext(Dispatchers.IO) {
+            cachedAcademicScript ?: context.applicationContext.assets
+                .open("academic_inject.js")
+                .bufferedReader(Charsets.UTF_8)
+                .use { it.readText() }
+                .also { cachedAcademicScript = it }
+        }
+    }
+
+    /** 确保当前已加载教务页面内已注入 window.__nqAcad（幂等） */
+    suspend fun ensureAcademicInjected(context: android.content.Context): Boolean {
+        val wv = webView ?: return false
+        val ready = runJs(wv, "(typeof window.__nqAcad === 'object' && typeof window.__nqAcad.request === 'function') ? '1' : '0'")
+            .trim().trim('"')
+        if (ready == "1") return true
+        val script = loadAcademicInjectScript(context)
+        val res = runJs(wv, script).trim().trim('"')
+        return res == "ok"
+    }
+
+    /** 预热并停留在目标教务页面（复用隐形 WebView，超时或错误返回当前页面状态） */
+    suspend fun warmupPage(context: android.content.Context, url: String): Pair<Boolean, String> {
+        val wv = ensureWebView(context)
+        val ok = loadPage(wv, url)
+        val current = runJs(wv, "location.href || ''").trim().trim('"')
+        return ok to current
+    }
+
+    /**
+     * 通过同源注入脚本 window.__nqAcad 执行同步 XHR，并按 15000 字符分块取回响应文本。
+     * 注意：绝不把完整响应体写入日志。
+     */
+    suspend fun academicXhr(
+        context: android.content.Context,
+        method: String,
+        relativePath: String,
+        formBody: String = ""
+    ): AcademicXhrResponse {
+        val wv = webView ?: return AcademicXhrResponse(0, "", "", "WebView 未初始化")
+        if (!ensureAcademicInjected(context)) {
+            return AcademicXhrResponse(0, lastLoadedUrl ?: "", "", "注入脚本失败")
+        }
+        val mJs = JSONObject.quote(method)
+        val pJs = JSONObject.quote(relativePath)
+        val bJs = JSONObject.quote(formBody)
+        val metaRaw = runJs(wv, "window.__nqAcad.request($mJs, $pJs, $bJs)").trim()
+        val meta = try {
+            JSONObject(metaRaw)
+        } catch (_: Exception) {
+            return AcademicXhrResponse(0, lastLoadedUrl ?: "", "", "脚本响应格式异常")
+        }
+        val status = meta.optInt("status", 0)
+        val total = meta.optInt("length", 0)
+        val respUrl = meta.optString("url", lastLoadedUrl ?: "")
+        val err = meta.optString("error", "")
+        if (total <= 0) {
+            runJs(wv, "window.__nqAcad.clear()")
+            return AcademicXhrResponse(status, respUrl, "", err)
+        }
+        val full = StringBuilder(total)
+        val chunkSize = 15000
+        var off = 0
+        while (off < total) {
+            val chunk = runJs(wv, "window.__nqAcad.chunk($off, $chunkSize)")
+            full.append(chunk)
+            off += chunkSize
+        }
+        runJs(wv, "window.__nqAcad.clear()")
+        return AcademicXhrResponse(status, respUrl, full.toString(), err)
+    }
 }

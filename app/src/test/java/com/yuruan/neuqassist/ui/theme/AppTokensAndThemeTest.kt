@@ -1,6 +1,7 @@
 package com.yuruan.neuqassist.ui.theme
 
 import androidx.compose.ui.graphics.Color
+import com.yuruan.neuqassist.data.DateUtil
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -45,6 +46,10 @@ class AppTokensAndThemeTest {
         assertEquals(0.48f, dTopMin, 0.001f)
         assertEquals(0.74f, dBotMin, 0.001f)
         assertTrue(dTopMin > lTopMin && dBotMin > lBotMin)
+
+        val (lTopMid, lBotMid) = computeBackdropOverlayAlphas(bgEnabled = true, bgDim = 0.78f, isDark = false)
+        assertTrue("light mid top=$lTopMid", lTopMid in 0.44f..0.48f)
+        assertTrue("light mid bot=$lBotMid", lBotMid in 0.77f..0.79f)
 
         val (dTopMid, dBotMid) = computeBackdropOverlayAlphas(bgEnabled = true, bgDim = 0.78f, isDark = true)
         assertTrue(dTopMid in 0.50f..0.70f)
@@ -91,6 +96,35 @@ class AppTokensAndThemeTest {
             assertTrue("dark course[$idx] normal contrast=$normalRatio", normalRatio >= 4.5)
             assertTrue("dark course[$idx] ongoing contrast=$ongoingRatio", ongoingRatio >= 4.5)
         }
+
+        // Apple Liquid Glass tokens & pill selected contrast
+        assertEquals(Color(0xFF0071E3), PrimaryBlue)
+        assertEquals(Color(0xFFF5F5F7), LightAppColors.pageFallback)
+        assertTrue(contrastRatio(LightAppColors.pillSelectedFg, LightAppColors.pillSelectedBg) >= 12.0)
+        assertTrue(contrastRatio(DarkAppColors.pillSelectedFg, DarkAppColors.pillSelectedBg) >= 12.0)
+
+        // Wallpaper immersive mode tokens alignment
+        assertTrue(LightAppColors.wpSchedPanelBg.alpha in 0.64f..0.68f)
+        assertTrue(LightAppColors.wpUnifiedPanelBg.alpha in 0.75f..0.79f)
+        assertTrue(LightAppColors.wpDockTint.alpha in 0.60f..0.64f)
+        assertTrue(LightAppColors.solidPastBg.alpha in 0.70f..0.74f)
+        assertEquals(Color(0xFF0058C0), LightAppColors.wpActionLink)
+        assertTrue(DarkAppColors.wpUnifiedPanelBg.alpha > 0.7f)
+        assertTrue(contrastRatio(LightAppColors.wpActionLink, Color(0xFFF5F5F7)) >= 4.5)
+    }
+
+    @Test
+    fun dateUtilDayPillPartsFormats5DaysCleanly() {
+        val (top0, bot0) = DateUtil.dayPillParts(0)
+        val (top1, bot1) = DateUtil.dayPillParts(1)
+        val (top2, bot2) = DateUtil.dayPillParts(2)
+        assertEquals("今天", top0)
+        assertEquals("明天", top1)
+        assertTrue(top2.startsWith("周"))
+        val slashDate = Regex("^\\d{1,2}/\\d{1,2}$")
+        assertTrue(slashDate.matches(bot0))
+        assertTrue(slashDate.matches(bot1))
+        assertTrue(slashDate.matches(bot2))
     }
 
     @Test

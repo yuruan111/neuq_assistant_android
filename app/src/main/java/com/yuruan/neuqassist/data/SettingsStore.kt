@@ -31,6 +31,19 @@ class SettingsStore(context: Context) {
 
     fun getInt(key: String, default: Int = 0): Int = prefs.getInt(key, default)
 
+    fun putLong(key: String, value: Long) = prefs.edit().putLong(key, value).apply()
+
+    fun getLong(key: String, default: Long = 0L): Long =
+        try {
+            prefs.getLong(key, default)
+        } catch (e: ClassCastException) {
+            try {
+                prefs.getInt(key, 0).toLong()
+            } catch (e2: ClassCastException) {
+                prefs.getString(key, null)?.toLongOrNull() ?: default
+            }
+        }
+
     // ===== 隐私闸门 =====
 
     fun isPrivacyAgreed(): Boolean = getBoolean(Keys.KEY_PRIVACY_AGREED, false)
@@ -175,7 +188,7 @@ class SettingsStore(context: Context) {
     // ===== 外观 =====
 
     var bgEnabled: Boolean
-        get() = getBoolean(Keys.KEY_BG_ENABLED, true)
+        get() = getBoolean(Keys.KEY_BG_ENABLED, Personalize.DEFAULT_BG_ENABLED)
         set(v) = putBoolean(Keys.KEY_BG_ENABLED, v)
 
     var bgImagePath: String
@@ -231,6 +244,18 @@ class SettingsStore(context: Context) {
     var defaultLaunchTab: Int
         get() = Personalize.normalizeLaunchTab(getIntCompat(Keys.KEY_DEFAULT_LAUNCH_TAB, Personalize.DEFAULT_LAUNCH_TAB))
         set(v) = putInt(Keys.KEY_DEFAULT_LAUNCH_TAB, v)
+
+    // ===== 生活服务 =====
+
+    /** 入学年份（0 = 未设置；2005~2030） */
+    var enrollmentYear: Int
+        get() = getIntCompat(Keys.KEY_ENROLLMENT_YEAR, 0)
+        set(v) = putInt(Keys.KEY_ENROLLMENT_YEAR, v)
+
+    /** 教务限流熔断冷却截止时间戳（ms，0 = 无冷却） */
+    var academicCooldownUntil: Long
+        get() = getLong(Keys.KEY_ACADEMIC_COOLDOWN_UNTIL, 0L)
+        set(v) = putLong(Keys.KEY_ACADEMIC_COOLDOWN_UNTIL, v)
 
     private fun getFloatCompat(key: String, default: Float): Float =
         try {

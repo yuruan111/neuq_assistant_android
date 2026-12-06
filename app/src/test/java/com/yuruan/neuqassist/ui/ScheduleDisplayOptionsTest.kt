@@ -165,5 +165,16 @@ class ScheduleDisplayOptionsTest {
 
         assertEquals(10, Personalize.DEFAULT_CARD_RADIUS)
         assertEquals(0xFFE8732FL, Personalize.themeColor("orange"))
+        assertFalse(Personalize.DEFAULT_BG_ENABLED)
+        assertEquals(0.78f, Personalize.DEFAULT_BG_DIM, 0.0001f)
+    }
+
+    @Test
+    fun wallpaperActivatesOnlyForClassicSolidWhenEnabled() {
+        assertFalse(Personalize.isWallpaperEffectivelyActive(Personalize.CARD_STYLE_SOFT, bgEnabled = false))
+        assertFalse(Personalize.isWallpaperEffectivelyActive(Personalize.CARD_STYLE_SOFT, bgEnabled = true))
+        assertFalse(Personalize.isWallpaperEffectivelyActive("unknown", bgEnabled = true))
+        assertFalse(Personalize.isWallpaperEffectivelyActive(Personalize.CARD_STYLE_SOLID, bgEnabled = false))
+        assertTrue(Personalize.isWallpaperEffectivelyActive(Personalize.CARD_STYLE_SOLID, bgEnabled = true))
     }
 }

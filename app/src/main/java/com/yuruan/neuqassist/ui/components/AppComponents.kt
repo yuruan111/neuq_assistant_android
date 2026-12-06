@@ -1,11 +1,14 @@
 package com.yuruan.neuqassist.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -51,8 +54,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,30 +70,86 @@ import com.yuruan.neuqassist.ui.LiquidGlassBackdrop
 import com.yuruan.neuqassist.ui.LiquidGlassSurface
 import com.yuruan.neuqassist.ui.glassPressBounce
 import com.yuruan.neuqassist.ui.theme.AppFontSize
+import com.yuruan.neuqassist.ui.theme.AppLineHeight
 import com.yuruan.neuqassist.ui.theme.AppMotion
 import com.yuruan.neuqassist.ui.theme.AppRadius
 import com.yuruan.neuqassist.ui.theme.AppSpace
+import com.yuruan.neuqassist.ui.theme.AppTracking
 import com.yuruan.neuqassist.ui.theme.LocalAppColors
+import com.yuruan.neuqassist.ui.theme.LocalWallpaperActive
 
 enum class StatusKind { Info, Success, Warning, Danger }
 
 enum class PageHeaderStyle { Large, Compact }
 
 /**
- * 滚动区轻玻璃卡片容器（不创建 AGSL Shader，直接依托底层已模糊壁纸透出玻璃感，随浅/深模式切换）。
+ * 统一内容面板（消除多卡玻璃泛滥）：柔和态为纯白 surfaceCard + 中性柔影；壁纸沉浸态过渡为 77% 轻玻璃 + 镜面高光描边。
+ */
+@Composable
+fun UnifiedPanel(
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = AppRadius.Lg,
+    padding: PaddingValues = PaddingValues(0.dp),
+    backgroundColor: Color? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val colors = LocalAppColors.current
+    val wpActive = LocalWallpaperActive.current
+    val useWallpaperGlass = backgroundColor == null && wpActive
+    val shape = RoundedCornerShape(cornerRadius)
+    val bg = backgroundColor ?: if (useWallpaperGlass) colors.wpUnifiedPanelBg else colors.surfaceCard
+    val topHighlightColor = colors.wpPanelTopHighlight
+    val panelMod = modifier
+        .fillMaxWidth()
+        .shadow(
+            elevation = when {
+                colors.isDark -> 4.dp
+                useWallpaperGlass -> 10.dp
+                else -> 8.dp
+            },
+            shape = shape,
+            clip = false,
+            ambientColor = colors.shadowPanel,
+            spotColor = colors.shadowPanel
+        )
+        .clip(shape)
+        .background(bg, shape)
+        .then(
+            when {
+                useWallpaperGlass -> Modifier
+                    .border(BorderStroke(1.dp, colors.wpPanelBorder), shape)
+                    .drawWithContent {
+                        drawContent()
+                        val stroke = 1.dp.toPx()
+                        drawLine(
+                            color = topHighlightColor,
+                            start = Offset(0f, stroke / 2f),
+                            end = Offset(size.width, stroke / 2f),
+                            strokeWidth = stroke
+                        )
+                    }
+                colors.isDark -> Modifier.border(BorderStroke(0.5.dp, colors.hairline), shape)
+                else -> Modifier
+            }
+        )
+    Column(modifier = panelMod.padding(padding), content = content)
+}
+
+/**
+ * 通用内容卡片容器（由厚重半透明白玻璃升级为干净纯白面 + 极细发丝描边，兼容全应用各子页面）。
  */
 @Composable
 fun AppGlassCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
-    cornerRadius: Dp = AppRadius.Md,
-    padding: PaddingValues = PaddingValues(AppSpace.Space3),
+    cornerRadius: Dp = AppRadius.Lg,
+    padding: PaddingValues = PaddingValues(AppSpace.Space4),
     backgroundColor: Color? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val colors = LocalAppColors.current
     val shape = RoundedCornerShape(cornerRadius)
-    val bg = backgroundColor ?: colors.surfaceGlass
+    val bg = backgroundColor ?: colors.surfaceCard
     val interactionSource = remember { MutableInteractionSource() }
 
     val baseMod = modifier
@@ -99,7 +162,7 @@ fun AppGlassCard(
             }
         )
         .shadow(
-            elevation = 6.dp,
+            elevation = if (colors.isDark) 4.dp else 6.dp,
             shape = shape,
             clip = false,
             ambientColor = colors.shadowPanel,
@@ -107,7 +170,7 @@ fun AppGlassCard(
         )
         .clip(shape)
         .background(bg, shape)
-        .border(BorderStroke(1.dp, colors.borderGlass), shape)
+        .border(BorderStroke(0.5.dp, colors.hairline), shape)
         .then(
             if (onClick != null) {
                 Modifier.clickable(
@@ -123,7 +186,180 @@ fun AppGlassCard(
     Column(modifier = baseMod.padding(padding), content = content)
 }
 
-/** 统一页头：支持 Large（首页 Tab）与 Compact（二级全屏页） */
+/** 实时会话状态呼吸圆点（绿点呼吸 / 警示橙点 / 静态灰点） */
+@Composable
+fun LiveStatusDot(
+    active: Boolean,
+    modifier: Modifier = Modifier,
+    warning: Boolean = false
+) {
+    val colors = LocalAppColors.current
+    val pulse = rememberInfiniteTransition(label = "liveDotPulse")
+    val haloScale by pulse.animateFloat(
+        initialValue = 1f,
+        targetValue = 1.9f,
+        animationSpec = infiniteRepeatable(tween(1400), RepeatMode.Restart),
+        label = "liveDotHaloScale"
+    )
+    val haloAlpha by pulse.animateFloat(
+        initialValue = 0.45f,
+        targetValue = 0f,
+        animationSpec = infiniteRepeatable(tween(1400), RepeatMode.Restart),
+        label = "liveDotHaloAlpha"
+    )
+    val dotColor = when {
+        active -> colors.liveDot
+        warning -> colors.warning
+        else -> colors.textQuaternary
+    }
+    Box(
+        modifier = modifier.size(12.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        if (active) {
+            Box(
+                modifier = Modifier
+                    .size((7f * haloScale).dp)
+                    .clip(CircleShape)
+                    .background(dotColor.copy(alpha = haloAlpha))
+            )
+        }
+        Box(
+            modifier = Modifier
+                .size(7.dp)
+                .clip(CircleShape)
+                .background(dotColor)
+        )
+    }
+}
+
+/** Apple 风格分段控制条（浅灰轨道 + 纯白悬浮胶囊选中项） */
+@Composable
+fun AppleSegmentedControl(
+    options: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
+) {
+    val colors = LocalAppColors.current
+    val wpActive = LocalWallpaperActive.current
+    val pillShape = RoundedCornerShape(AppRadius.Full)
+    val trackBg = if (wpActive) colors.wpSegTrackBg else colors.surfaceSubtle
+    val activeBg = if (wpActive) colors.wpSegActiveBg else colors.surfaceCard
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(pillShape)
+            .background(trackBg, pillShape)
+            .padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        options.forEachIndexed { index, label ->
+            val selected = index == selectedIndex
+            val interactionSource = remember { MutableInteractionSource() }
+            val bgColor by animateColorAsState(
+                targetValue = if (selected) activeBg else Color.Transparent,
+                animationSpec = tween(AppMotion.AnimFast),
+                label = "appleSegBg"
+            )
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(if (compact) 28.dp else 34.dp)
+                    .glassPressBounce(interactionSource, pressedScale = AppMotion.PressScale)
+                    .then(
+                        if (selected) {
+                            Modifier.shadow(
+                                elevation = 2.dp,
+                                shape = pillShape,
+                                clip = false,
+                                ambientColor = colors.shadowPanel,
+                                spotColor = colors.shadowPanel
+                            )
+                        } else {
+                            Modifier
+                        }
+                    )
+                    .clip(pillShape)
+                    .background(bgColor, pillShape)
+                    .clickable(
+                        interactionSource = interactionSource,
+                        indication = null
+                    ) { onSelect(index) }
+                    .padding(horizontal = AppSpace.Space2),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = label,
+                    fontSize = AppFontSize.Caption,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    color = if (selected) colors.textPrimary else colors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+/** 滚动时淡入的收起态毛玻璃紧凑顶栏（仅采样底层 backdrop，绝不自采样） */
+@Composable
+fun CollapsingGlassTopBar(
+    title: String,
+    visible: Boolean,
+    modifier: Modifier = Modifier,
+    backdrop: LiquidGlassBackdrop? = null,
+    trailing: (@Composable BoxScope.() -> Unit)? = null
+) {
+    val colors = LocalAppColors.current
+    val wpActive = LocalWallpaperActive.current
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(AppMotion.AnimNormal)),
+        exit = fadeOut(tween(AppMotion.AnimFast)),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        LiquidGlassSurface(
+            backdrop = backdrop,
+            shape = RectangleShape,
+            cornerRadius = 0.dp,
+            blurRadius = 18.dp,
+            tint = if (wpActive) colors.wpCompactNavTint else colors.pageFallback.copy(alpha = 0.78f),
+            refractionStrength = 2.dp,
+            shadowElevation = 2.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(44.dp)
+        ) {
+            Box(modifier = Modifier.fillMaxWidth().padding(horizontal = AppSpace.Space3)) {
+                Text(
+                    text = title,
+                    fontSize = AppFontSize.Headline,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = AppTracking.Headline,
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.align(Alignment.Center)
+                )
+                if (trailing != null) {
+                    Box(
+                        modifier = Modifier.align(Alignment.CenterEnd),
+                        content = trailing
+                    )
+                }
+                HorizontalDivider(
+                    thickness = 1.dp,
+                    color = colors.hairline,
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                )
+            }
+        }
+    }
+}
+
+/** 统一页头：支持 Large（首页 Tab，-0.028em 负字距）与 Compact（二级全屏页） */
 @Composable
 fun PageHeader(
     title: String,
@@ -132,37 +368,48 @@ fun PageHeader(
     subtitleColor: Color? = null,
     style: PageHeaderStyle = PageHeaderStyle.Large,
     onBack: (() -> Unit)? = null,
+    subtitleContent: (@Composable RowScope.() -> Unit)? = null,
     trailing: (@Composable RowScope.() -> Unit)? = null
 ) {
     val colors = LocalAppColors.current
-    val resolvedSubColor = subtitleColor ?: colors.textSecondary
+    val wpActive = LocalWallpaperActive.current
+    val resolvedSubColor = subtitleColor ?: if (wpActive) colors.wpChromeTextSecondary else colors.textSecondary
     if (style == PageHeaderStyle.Large) {
         Row(
             modifier = modifier
                 .fillMaxWidth()
                 .padding(
-                    start = AppSpace.Space5,
+                    start = AppSpace.Space4,
                     end = AppSpace.Space4,
-                    top = AppSpace.Space3,
+                    top = AppSpace.Space2,
                     bottom = AppSpace.Space3
                 ),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.spacedBy(AppSpace.Space2)
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
                     fontSize = AppFontSize.Display,
-                    fontWeight = FontWeight.ExtraBold,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = AppTracking.Display,
                     color = colors.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (subtitle.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(AppSpace.Space1))
+                if (subtitleContent != null) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        content = subtitleContent
+                    )
+                } else if (subtitle.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = subtitle,
                         fontSize = AppFontSize.Caption,
+                        fontWeight = FontWeight.Medium,
                         color = resolvedSubColor,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
@@ -216,6 +463,7 @@ fun PageHeader(
                         text = title,
                         fontSize = AppFontSize.Headline,
                         fontWeight = FontWeight.Bold,
+                        letterSpacing = AppTracking.Headline,
                         color = colors.textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -238,7 +486,7 @@ fun PageHeader(
                     )
                 }
             }
-            HorizontalDivider(thickness = 1.dp, color = colors.lineSubtle)
+            HorizontalDivider(thickness = 1.dp, color = colors.hairline)
         }
     }
 }
@@ -257,7 +505,7 @@ fun GlassIconButton(
         backdrop = backdrop,
         shape = CircleShape,
         cornerRadius = size / 2,
-        blurRadius = 12.dp,
+        blurRadius = 16.dp,
         tint = colors.glassButtonTint,
         refractionStrength = 10.dp,
         shadowElevation = 6.dp,
@@ -268,7 +516,7 @@ fun GlassIconButton(
     )
 }
 
-/** 幽灵次级按钮（圆角 22dp + 按压微缩 + 深浅适配禁用态） */
+/** 柔和灰底次级药丸按钮（全圆角 + 按压微缩，无硬边框） */
 @Composable
 fun GhostButton(
     text: String,
@@ -281,7 +529,7 @@ fun GhostButton(
 ) {
     val colors = LocalAppColors.current
     val interactionSource = remember { MutableInteractionSource() }
-    val shape = RoundedCornerShape(AppRadius.Lg)
+    val shape = RoundedCornerShape(AppRadius.Full)
     val fg = when {
         !enabled -> colors.textTertiary
         textColor != null -> textColor
@@ -290,18 +538,17 @@ fun GhostButton(
     Box(
         modifier = modifier
             .then(if (fillMaxWidth) Modifier.fillMaxWidth() else Modifier)
-            .height(if (compact) 36.dp else 40.dp)
+            .height(if (compact) 36.dp else 44.dp)
             .glassPressBounce(interactionSource, enabled = enabled, pressedScale = AppMotion.PressScale)
             .clip(shape)
             .background(colors.surfaceSubtle, shape)
-            .border(BorderStroke(1.dp, colors.lineStrong), shape)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
                 enabled = enabled,
                 onClick = onClick
             )
-            .padding(horizontal = AppSpace.Space3),
+            .padding(horizontal = AppSpace.Space4),
         contentAlignment = Alignment.Center
     ) {
         Text(
@@ -326,7 +573,7 @@ fun SegmentedChips(
 ) {
     val colors = LocalAppColors.current
     val primary = MaterialTheme.colorScheme.primary
-    val shape = RoundedCornerShape(AppRadius.Lg)
+    val shape = RoundedCornerShape(AppRadius.Full)
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(AppSpace.Space2)
@@ -336,7 +583,7 @@ fun SegmentedChips(
             val interactionSource = remember { MutableInteractionSource() }
             val targetBg = when {
                 selected && variant == ChipVariant.Filled -> primary
-                selected && variant == ChipVariant.Soft -> primary.copy(alpha = if (colors.isDark) 0.24f else 0.14f)
+                selected && variant == ChipVariant.Soft -> primary.copy(alpha = if (colors.isDark) 0.24f else 0.12f)
                 else -> colors.surfaceSubtle
             }
             val bgColor by animateColorAsState(
@@ -347,7 +594,7 @@ fun SegmentedChips(
             val borderColor = when {
                 selected && variant == ChipVariant.Soft -> primary.copy(alpha = if (colors.isDark) 0.45f else 0.30f)
                 selected -> primary
-                else -> colors.lineSubtle
+                else -> Color.Transparent
             }
             val fgColor = when {
                 selected && variant == ChipVariant.Filled -> colors.textOnAccent
@@ -361,7 +608,13 @@ fun SegmentedChips(
                     .glassPressBounce(interactionSource, pressedScale = AppMotion.PressScale)
                     .clip(shape)
                     .background(bgColor, shape)
-                    .border(BorderStroke(1.dp, borderColor), shape)
+                    .then(
+                        if (borderColor != Color.Transparent) {
+                            Modifier.border(BorderStroke(1.dp, borderColor), shape)
+                        } else {
+                            Modifier
+                        }
+                    )
                     .clickable(
                         interactionSource = interactionSource,
                         indication = null
@@ -383,7 +636,7 @@ fun SegmentedChips(
     }
 }
 
-/** 分组设置容器（可选标题 + 圆角玻璃底卡） */
+/** 分组设置容器（useSheetSurface = true 时使用 tileBg + 16dp 圆角，外部页面使用纯白 UnifiedPanel） */
 @Composable
 fun SettingGroup(
     modifier: Modifier = Modifier,
@@ -398,24 +651,27 @@ fun SettingGroup(
             Text(
                 text = title,
                 fontSize = AppFontSize.Caption,
-                fontWeight = FontWeight.Bold,
-                color = colors.textSecondary,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.textTertiary,
                 modifier = Modifier.padding(
                     start = AppSpace.Space1,
                     bottom = AppSpace.Space2
                 )
             )
         }
-        val cardBg = if (useSheetSurface) colors.surfaceCard else colors.surfaceGlass
-        val shape = RoundedCornerShape(AppRadius.Md)
+        val cardBg = if (useSheetSurface) colors.tileBg else colors.surfaceCard
+        val shape = RoundedCornerShape(if (useSheetSurface) AppRadius.Md else AppRadius.Lg)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(shape)
                 .background(cardBg, shape)
-                .border(
-                    BorderStroke(1.dp, if (useSheetSurface) colors.lineSubtle else colors.borderGlass),
-                    shape
+                .then(
+                    if (colors.isDark && !useSheetSurface) {
+                        Modifier.border(BorderStroke(0.5.dp, colors.hairline), shape)
+                    } else {
+                        Modifier
+                    }
                 )
                 .padding(AppSpace.Space3),
             verticalArrangement = Arrangement.spacedBy(AppSpace.Space3),
@@ -432,14 +688,17 @@ fun SettingGroup(
     }
 }
 
-/** 统一设置条目行（主标题 + 可选副说明 + 右侧自定义控件或箭头） */
+/** 统一设置条目行（支持可选左侧线性图标、主标题 + 可选副说明 + 右侧值或箭头） */
 @Composable
 fun SettingRow(
     title: String,
     modifier: Modifier = Modifier,
     subtitle: String = "",
+    valueText: String = "",
+    compact: Boolean = false,
     onClick: (() -> Unit)? = null,
     showArrow: Boolean = onClick != null,
+    leadingIcon: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null
 ) {
     val colors = LocalAppColors.current
@@ -457,24 +716,44 @@ fun SettingRow(
         modifier.fillMaxWidth()
     }
     Row(
-        modifier = clickableMod.padding(vertical = AppSpace.Space1),
+        modifier = clickableMod.padding(vertical = if (compact) 2.dp else AppSpace.Space1),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(AppSpace.Space2)
+        horizontalArrangement = Arrangement.spacedBy(AppSpace.Space3)
     ) {
+        if (leadingIcon != null) {
+            Box(modifier = Modifier.size(22.dp), contentAlignment = Alignment.Center) {
+                leadingIcon()
+            }
+        }
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
                 fontSize = AppFontSize.Body,
-                color = colors.textPrimary
+                fontWeight = FontWeight.Medium,
+                letterSpacing = AppTracking.Body,
+                color = colors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             if (subtitle.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = subtitle,
-                    fontSize = AppFontSize.Micro,
-                    color = colors.textTertiary
+                    fontSize = AppFontSize.Caption,
+                    color = colors.textTertiary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
+        }
+        if (valueText.isNotEmpty()) {
+            Text(
+                text = valueText,
+                fontSize = AppFontSize.Caption,
+                color = colors.textTertiary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
         if (trailing != null) {
             trailing()
@@ -482,9 +761,60 @@ fun SettingRow(
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = null,
-                tint = colors.textTertiary,
+                tint = colors.textQuaternary,
                 modifier = Modifier.size(18.dp)
             )
+        }
+    }
+}
+
+/** 底部浮层键值展示面板（#F5F5F7 圆角卡 + 发丝线分隔 + 等宽数字右对齐） */
+@Composable
+fun SheetKvPanel(
+    rows: List<Pair<String, String>>,
+    modifier: Modifier = Modifier,
+    maxValueLines: Map<String, Int> = emptyMap()
+) {
+    val visible = rows.filter { it.second.isNotEmpty() }
+    if (visible.isEmpty()) return
+    val colors = LocalAppColors.current
+    val shape = RoundedCornerShape(AppRadius.Md)
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(colors.tileBg, shape)
+    ) {
+        visible.forEachIndexed { idx, (k, v) ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = AppSpace.Space3, vertical = AppSpace.Space3),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(AppSpace.Space3)
+            ) {
+                Text(
+                    text = k,
+                    fontSize = AppFontSize.Caption,
+                    color = colors.textTertiary,
+                    modifier = Modifier.width(52.dp)
+                )
+                Text(
+                    text = v,
+                    fontSize = AppFontSize.Caption,
+                    fontWeight = FontWeight.Medium,
+                    lineHeight = AppLineHeight.Caption,
+                    color = colors.textPrimary,
+                    textAlign = TextAlign.End,
+                    style = TextStyle(fontFeatureSettings = AppTracking.TABULAR_NUMS),
+                    maxLines = maxValueLines[k] ?: 3,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            if (idx < visible.lastIndex) {
+                HorizontalDivider(thickness = 1.dp, color = colors.hairline)
+            }
         }
     }
 }
@@ -514,7 +844,7 @@ fun AppSheetScaffold(
             Box(
                 modifier = Modifier
                     .padding(top = AppSpace.Space2, bottom = AppSpace.Space1)
-                    .width(36.dp)
+                    .width(38.dp)
                     .height(4.dp)
                     .clip(RoundedCornerShape(AppRadius.Full))
                     .background(colors.lineStrong)
@@ -540,6 +870,7 @@ fun AppSheetScaffold(
                         text = title,
                         fontSize = AppFontSize.Headline,
                         fontWeight = FontWeight.Bold,
+                        letterSpacing = AppTracking.Headline,
                         color = colors.textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -558,7 +889,7 @@ fun AppSheetScaffold(
                 val closeInteraction = remember { MutableInteractionSource() }
                 Box(
                     modifier = Modifier
-                        .size(32.dp)
+                        .size(30.dp)
                         .glassPressBounce(closeInteraction, pressedScale = 0.90f)
                         .clip(CircleShape)
                         .background(colors.surfaceSubtle)
@@ -620,7 +951,7 @@ fun StatusBanner(
         StatusKind.Warning -> colors.warningBg to colors.warning
         StatusKind.Danger -> colors.dangerBg to colors.danger
     }
-    val shape = RoundedCornerShape(AppRadius.Sm)
+    val shape = RoundedCornerShape(AppRadius.Md)
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -658,7 +989,7 @@ fun StatusBanner(
     }
 }
 
-/** 轻量状态徽标（校区徽标、来源标识等） */
+/** 轻量状态徽标（灰度校区胶囊、来源标识等） */
 @Composable
 fun StatusBadge(
     text: String,
@@ -669,12 +1000,12 @@ fun StatusBadge(
     Surface(
         modifier = modifier,
         color = bgColor,
-        shape = RoundedCornerShape(AppRadius.Xs)
+        shape = RoundedCornerShape(AppRadius.Full)
     ) {
         Text(
             text = text,
             fontSize = AppFontSize.Micro,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Medium,
             color = textColor,
             maxLines = 1,
             modifier = Modifier.padding(horizontal = AppSpace.Space2, vertical = 2.dp)
@@ -726,7 +1057,7 @@ fun SkeletonCard(modifier: Modifier = Modifier) {
         animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
         label = "skeletonAlpha"
     )
-    AppGlassCard(modifier = modifier.alpha(alpha)) {
+    UnifiedPanel(modifier = modifier.alpha(alpha), padding = PaddingValues(AppSpace.Space4)) {
         Box(
             modifier = Modifier
                 .width(120.dp)

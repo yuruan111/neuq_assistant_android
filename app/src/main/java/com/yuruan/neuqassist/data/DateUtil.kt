@@ -36,6 +36,17 @@ object DateUtil {
         return if (prefix.isEmpty()) label else "$prefix $label"
     }
 
+    /** 5 列日期胶囊双行文本：("今天" / "明天" / "周X", "M/D") */
+    fun dayPillParts(dayOffset: Int): Pair<String, String> {
+        val d = java.time.LocalDate.now(BEIJING_ZONE).plusDays(dayOffset.toLong())
+        val top = when (dayOffset) {
+            0 -> "今天"
+            1 -> "明天"
+            else -> WEEKDAYS[d.dayOfWeek.value % 7]
+        }
+        return top to "${d.monthValue}/${d.dayOfMonth}"
+    }
+
     /** YYYY-MM-DD → MM-DD 周X（用于结果标题） */
     fun dateToCn(dateStr: String): String {
         val parts = dateStr.split("-")

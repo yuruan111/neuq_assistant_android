@@ -58,12 +58,14 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -88,13 +90,16 @@ import com.yuruan.neuqassist.ui.components.AppSheetScaffold
 import com.yuruan.neuqassist.ui.components.EmptyState
 import com.yuruan.neuqassist.ui.components.PageHeader
 import com.yuruan.neuqassist.ui.components.PageHeaderStyle
+import com.yuruan.neuqassist.ui.components.SheetKvPanel
 import com.yuruan.neuqassist.ui.glassPressBounce
 import com.yuruan.neuqassist.ui.theme.AppFontSize
 import com.yuruan.neuqassist.ui.theme.AppMotion
 import com.yuruan.neuqassist.ui.theme.AppRadius
 import com.yuruan.neuqassist.ui.theme.AppSpace
+import com.yuruan.neuqassist.ui.theme.AppTracking
 import com.yuruan.neuqassist.ui.theme.CoursePalette
 import com.yuruan.neuqassist.ui.theme.LocalAppColors
+import com.yuruan.neuqassist.ui.theme.LocalWallpaperActive
 import java.util.Calendar
 import java.util.Date
 import kotlinx.coroutines.delay
@@ -232,158 +237,90 @@ fun ScheduleScreen(
 
     // 根布局透明：全局背景（自定义/内置图 + 保护层）由 MainActivity 统一渲染后透出
     val colors = LocalAppColors.current
+    val wpActive = LocalWallpaperActive.current
     val primary = MaterialTheme.colorScheme.primary
     val headerParts = remember(headDateText) { headDateText.split(" ", limit = 2) }
-    val panelShape = RoundedCornerShape(AppRadius.Lg)
+    val panelShape = RoundedCornerShape(topStart = AppRadius.Lg, topEnd = AppRadius.Lg)
+    val displayCourses = remember(courses, displayWeek) { filterCoursesByWeek(courses, displayWeek) }
+    val displaySummary = remember(
+        displayWeek,
+        realWeek,
+        displayCourses,
+        timeSlots,
+        liveTodayDayIndex,
+        liveNowMinutes
+    ) {
+        if (displayWeek != realWeek) {
+            "非本周 · 左右切换"
+        } else {
+            val todayCourses = displayCourses.filter { it.day - 1 == liveTodayDayIndex }
+            if (todayCourses.isEmpty()) {
+                "今日无课"
+            } else {
+                val states = resolveCourseStates(
+                    courses = todayCourses,
+                    timeSlots = timeSlots,
+                    todayDayIndex = liveTodayDayIndex,
+                    nowMinutes = liveNowMinutes,
+                    isCurrentWeek = true,
+                    isPastWeek = false
+                )
+                val hasOngoing = states.values.any { it.state == CourseTimeState.ONGOING }
+                if (hasOngoing) "今日 ${todayCourses.size} 节课 · 正在上课" else "今日 ${todayCourses.size} 节课"
+            }
+        }
+    }
 
     Column(
         modifier = modifier
             .fillMaxSize()
     ) {
-        // ===== 课表顶栏：大日期+周几 + 第X周/回到本周/看教师胶囊 + 液态玻璃切周与调整胶囊 =====
+        // ===== 课表顶栏：第 1 行大日期+周几 & 切周/调整玻璃钮；第 2 行周次胶囊+回到本周 & 今日课数摘要 =====
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 20.dp, end = 14.dp, top = 10.dp, bottom = 10.dp)
+                .padding(start = AppSpace.Space4, end = AppSpace.Space4, top = AppSpace.Space1, bottom = AppSpace.Space2)
         ) {
-            Text(
-                text = buildAnnotatedString {
-                    withStyle(
-                        SpanStyle(
-                            fontSize = AppFontSize.Display,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = colors.textPrimary
-                        )
-                    ) {
-                        append(headerParts.getOrElse(0) { headDateText })
-                    }
-                    val weekdayPart = headerParts.getOrNull(1)
-                    if (!weekdayPart.isNullOrEmpty()) {
-                        append("  ")
-                        withStyle(
-                            SpanStyle(
-                                fontSize = AppFontSize.Headline,
-                                fontWeight = FontWeight.SemiBold,
-                                color = colors.textSecondary
-                            )
-                        ) {
-                            append(weekdayPart)
-                        }
-                    }
-                },
-                maxLines = 1
-            )
-            Spacer(modifier = Modifier.height(6.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(AppSpace.Space2)
             ) {
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .horizontalScroll(rememberScrollState()),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    // 第 X 周胶囊
-                    Box(
-                        modifier = Modifier
-                            .height(30.dp)
-                            .clip(RoundedCornerShape(AppRadius.Full))
-                            .background(primary.copy(alpha = if (colors.isDark) 0.22f else 0.14f))
-                            .padding(horizontal = 10.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "第${displayWeek}周",
-                            fontSize = AppFontSize.Caption,
-                            fontWeight = FontWeight.Bold,
-                            color = primary,
-                            maxLines = 1
-                        )
-                    }
-
-                    // 非本周时显示液态玻璃「回到本周」胶囊（仅采样底层 wallpaperBackdrop）
-                    if (displayWeek != realWeek) {
-                        LiquidGlassSurface(
-                            backdrop = wallpaperBackdrop,
-                            shape = RoundedCornerShape(AppRadius.Full),
-                            cornerRadius = 15.dp,
-                            blurRadius = 12.dp,
-                            tint = colors.glassButtonTint,
-                            refractionStrength = 8.dp,
-                            shadowElevation = 4.dp,
-                            pressable = true,
-                            onClick = jumpBackToRealWeek,
-                            modifier = Modifier.height(30.dp)
-                        ) {
-                            Text(
-                                text = "回到本周",
-                                fontSize = AppFontSize.Caption,
-                                fontWeight = FontWeight.SemiBold,
-                                color = primary,
-                                maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 11.dp)
+                Text(
+                    text = buildAnnotatedString {
+                        withStyle(
+                            SpanStyle(
+                                fontSize = AppFontSize.Display,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = AppTracking.Display,
+                                fontFeatureSettings = AppTracking.TABULAR_NUMS,
+                                color = colors.textPrimary
                             )
+                        ) {
+                            append(headerParts.getOrElse(0) { headDateText })
                         }
-                    }
-
-                    // 隐藏教师姓名时保留「看教师 / 看课程」快捷切换胶囊
-                    if (hideTeacher) {
-                        if (teacherOnlyMode) {
-                            val activeInteraction = remember { MutableInteractionSource() }
-                            Box(
-                                modifier = Modifier
-                                    .height(30.dp)
-                                    .glassPressBounce(activeInteraction)
-                                    .clip(RoundedCornerShape(AppRadius.Full))
-                                    .background(primary)
-                                    .clickable(
-                                        interactionSource = activeInteraction,
-                                        indication = null
-                                    ) { teacherOnlyMode = false }
-                                    .padding(horizontal = 11.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = "看课程",
-                                    fontSize = AppFontSize.Caption,
+                        val weekdayPart = headerParts.getOrNull(1)
+                        if (!weekdayPart.isNullOrEmpty()) {
+                            append("  ")
+                            withStyle(
+                                SpanStyle(
+                                    fontSize = AppFontSize.Headline,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = colors.textOnAccent,
-                                    maxLines = 1
+                                    color = if (wpActive) colors.wpChromeTextSecondary else colors.textSecondary
                                 )
-                            }
-                        } else {
-                            LiquidGlassSurface(
-                                backdrop = wallpaperBackdrop,
-                                shape = RoundedCornerShape(AppRadius.Full),
-                                cornerRadius = 15.dp,
-                                blurRadius = 12.dp,
-                                tint = colors.glassButtonTint,
-                                refractionStrength = 8.dp,
-                                shadowElevation = 4.dp,
-                                pressable = true,
-                                onClick = { teacherOnlyMode = true },
-                                modifier = Modifier.height(30.dp)
                             ) {
-                                Text(
-                                    text = "看教师",
-                                    fontSize = AppFontSize.Caption,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = primary,
-                                    maxLines = 1,
-                                    modifier = Modifier.padding(horizontal = 11.dp)
-                                )
+                                append(weekdayPart)
                             }
                         }
-                    }
-                }
-
-                Spacer(modifier = Modifier.width(8.dp))
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
 
                 // 右侧：液态玻璃分段切周胶囊（< | >）+ 同质感圆形「⋯」按钮
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     WeekSegmentedGlassPill(
@@ -395,7 +332,7 @@ fun ScheduleScreen(
                         backdrop = wallpaperBackdrop,
                         shape = CircleShape,
                         cornerRadius = 18.dp,
-                        blurRadius = 12.dp,
+                        blurRadius = 16.dp,
                         tint = colors.glassButtonTint,
                         refractionStrength = 10.dp,
                         shadowElevation = 6.dp,
@@ -404,7 +341,7 @@ fun ScheduleScreen(
                         modifier = Modifier.size(36.dp)
                     ) {
                         Canvas(modifier = Modifier.size(18.dp)) {
-                            val r = 1.7.dp.toPx()
+                            val r = 1.65.dp.toPx()
                             val cy = size.height / 2f
                             val cx = size.width / 2f
                             val gap = 5.2.dp.toPx()
@@ -415,32 +352,168 @@ fun ScheduleScreen(
                     }
                 }
             }
+
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .horizontalScroll(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    // 第 X 周胶囊（壁纸沉浸态转为磨砂白胶囊以维持背景上可读性）
+                    Box(
+                        modifier = Modifier
+                            .height(28.dp)
+                            .then(
+                                if (wpActive) {
+                                    Modifier.shadow(
+                                        elevation = 2.dp,
+                                        shape = RoundedCornerShape(AppRadius.Full),
+                                        clip = false,
+                                        ambientColor = colors.shadowPanel,
+                                        spotColor = colors.shadowPanel
+                                    )
+                                } else {
+                                    Modifier
+                                }
+                            )
+                            .clip(RoundedCornerShape(AppRadius.Full))
+                            .background(
+                                if (wpActive) colors.wpWeekBadgeBg
+                                else primary.copy(alpha = if (colors.isDark) 0.22f else 0.10f)
+                            )
+                            .then(
+                                if (wpActive) {
+                                    Modifier.border(1.dp, colors.wpWeekBadgeBorder, RoundedCornerShape(AppRadius.Full))
+                                } else {
+                                    Modifier
+                                }
+                            )
+                            .padding(horizontal = 11.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "第 $displayWeek 周",
+                            fontSize = AppFontSize.Caption,
+                            fontWeight = FontWeight.SemiBold,
+                            style = TextStyle(fontFeatureSettings = AppTracking.TABULAR_NUMS),
+                            color = primary,
+                            maxLines = 1
+                        )
+                    }
+
+                    // 非本周时显示纯白发丝描边「回到本周」胶囊
+                    if (displayWeek != realWeek) {
+                        val backInteraction = remember { MutableInteractionSource() }
+                        Box(
+                            modifier = Modifier
+                                .height(28.dp)
+                                .glassPressBounce(backInteraction)
+                                .clip(RoundedCornerShape(AppRadius.Full))
+                                .background(colors.surfaceCard)
+                                .border(1.dp, colors.hairline, RoundedCornerShape(AppRadius.Full))
+                                .clickable(
+                                    interactionSource = backInteraction,
+                                    indication = null,
+                                    onClick = jumpBackToRealWeek
+                                )
+                                .padding(horizontal = 11.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "回到本周",
+                                fontSize = AppFontSize.Caption,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.textPrimary,
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    // 隐藏教师姓名时保留「看教师 / 看课程」快捷切换胶囊
+                    if (hideTeacher) {
+                        val activeInteraction = remember { MutableInteractionSource() }
+                        Box(
+                            modifier = Modifier
+                                .height(28.dp)
+                                .glassPressBounce(activeInteraction)
+                                .clip(RoundedCornerShape(AppRadius.Full))
+                                .background(if (teacherOnlyMode) primary else colors.surfaceCard)
+                                .then(
+                                    if (!teacherOnlyMode) {
+                                        Modifier.border(1.dp, colors.hairline, RoundedCornerShape(AppRadius.Full))
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                                .clickable(
+                                    interactionSource = activeInteraction,
+                                    indication = null
+                                ) { teacherOnlyMode = !teacherOnlyMode }
+                                .padding(horizontal = 11.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = if (teacherOnlyMode) "看课程" else "看教师",
+                                fontSize = AppFontSize.Caption,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (teacherOnlyMode) colors.textOnAccent else primary,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
+                Text(
+                    text = displaySummary,
+                    fontSize = AppFontSize.Caption,
+                    fontWeight = if (wpActive) FontWeight.SemiBold else FontWeight.Medium,
+                    style = TextStyle(fontFeatureSettings = AppTracking.TABULAR_NUMS),
+                    color = if (wpActive) colors.wpChromeTextLabel else colors.textTertiary,
+                    maxLines = 1
+                )
+            }
         }
 
-        // ===== 玻璃感主面板（外框静止 + 定向镜面高光，Pager 仅在内部滑动） =====
+        // ===== 统一课表面板（柔和态纯白，壁纸沉浸态自动切换为 66% 轻玻璃 + 顶部高光镜面边，Pager 仅在内部滑动） =====
+        val schedTopHighlight = colors.wpPanelTopHighlight
         Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp)
+                .padding(horizontal = 12.dp)
                 .shadow(
-                    elevation = 10.dp,
+                    elevation = if (colors.isDark) 4.dp else 10.dp,
                     shape = panelShape,
                     clip = false,
                     ambientColor = colors.shadowPanel,
                     spotColor = colors.shadowPanel
                 )
                 .clip(panelShape)
-                .background(colors.surfaceGlass)
-                .border(
-                    width = 1.dp,
-                    brush = Brush.linearGradient(
-                        0f to colors.glassBorderTL,
-                        0.38f to colors.glassBorderMid,
-                        0.62f to colors.glassBorderMid,
-                        1f to colors.glassBorderBR
-                    ),
-                    shape = panelShape
+                .background(if (wpActive) colors.wpSchedPanelBg else colors.surfaceCard)
+                .then(
+                    when {
+                        wpActive -> Modifier
+                            .border(1.dp, colors.wpPanelBorder, panelShape)
+                            .drawWithContent {
+                                drawContent()
+                                val stroke = 1.dp.toPx()
+                                drawLine(
+                                    color = schedTopHighlight,
+                                    start = Offset(0f, stroke / 2f),
+                                    end = Offset(size.width, stroke / 2f),
+                                    strokeWidth = stroke
+                                )
+                            }
+                        colors.isDark -> Modifier.border(0.5.dp, colors.hairline, panelShape)
+                        else -> Modifier
+                    }
                 )
         ) {
             HorizontalPager(
@@ -463,11 +536,7 @@ fun ScheduleScreen(
                 val pageHolidays = remember(termStartDate, pageWeek, holidayVersion) {
                     weekHolidayFlags(pageWeek)
                 }
-                val hintText = if (isCurrentWeekPage) {
-                    "提示：左右滑动可切换周次；查看其他周时双击空白处回到本周"
-                } else {
-                    "第${pageWeek}周（非本周）· 左右滑动切周，点击「回到本周」或双击空白处返回"
-                }
+                val hintText = "左右切周 · 点击课程查看详情与编辑"
                 CourseGridView(
                     courses = pageCourses,
                     timeSlots = timeSlots,
@@ -608,7 +677,7 @@ private fun WeekSegmentedGlassPill(
 }
 
 /**
- * 课程预览半模态 —— 移植自 HarmonyOS 端 ScheduleView.ets 的 CoursePreview
+ * 课程预览半模态 —— 统一 .sheet-panel 键值卡风格（色点+粗体课名 + 发丝线键值面板）
  */
 @Composable
 fun CoursePreviewSheet(
@@ -621,6 +690,9 @@ fun CoursePreviewSheet(
     val colors = LocalAppColors.current
     val place = com.yuruan.neuqassist.data.splitCoursePlace(course.position)
     val safeColorIdx = ((course.colorIndex % CoursePalette.size) + CoursePalette.size) % CoursePalette.size
+    val placeText = if (place.building.isNotEmpty() || place.room.isNotEmpty()) {
+        "${place.building}${if (place.room.isNotEmpty()) " ${place.room}" else ""}".trim()
+    } else ""
 
     AppSheetScaffold(
         title = "课程详情",
@@ -631,61 +703,32 @@ fun CoursePreviewSheet(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(AppSpace.Space2)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(12.dp)
+                    .size(11.dp)
                     .background(CoursePalette[safeColorIdx], CircleShape)
             )
             Text(
                 text = course.name,
                 fontSize = AppFontSize.Title,
                 fontWeight = FontWeight.Bold,
+                letterSpacing = AppTracking.Title,
                 color = colors.textPrimary,
                 modifier = Modifier.weight(1f)
             )
         }
 
-        PreviewRow("时间", "周${dayChar(course.day)} · ${slotTimeText(course.startSection, course.endSection)}")
-        PreviewRow("教师", course.teacher)
-        PreviewRow(
-            "地点",
-            if (place.building.isNotEmpty() || place.room.isNotEmpty()) {
-                "${place.building}${if (place.room.isNotEmpty()) " ${place.room}" else ""}".trim()
-            } else ""
-        )
-        PreviewRow("周次", weeksText(course.weeks, currentWeek))
-        PreviewRow("备注", course.remark)
-    }
-}
-
-@Composable
-private fun PreviewRow(label: String, value: String) {
-    if (value.isEmpty()) return
-    val colors = LocalAppColors.current
-    val shape = RoundedCornerShape(AppRadius.Sm)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(colors.surfaceSubtle, shape)
-            .padding(AppSpace.Space3),
-        verticalAlignment = Alignment.Top
-    ) {
-        Text(
-            text = label,
-            fontSize = AppFontSize.Caption,
-            color = colors.textTertiary,
-            modifier = Modifier.width(52.dp)
-        )
-        Text(
-            text = value,
-            fontSize = AppFontSize.Body,
-            color = colors.textPrimary,
-            modifier = Modifier.weight(1f),
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis
+        SheetKvPanel(
+            rows = listOf(
+                "时间" to "周${dayChar(course.day)} · ${slotTimeText(course.startSection, course.endSection)}",
+                "教师" to course.teacher,
+                "地点" to placeText,
+                "周次" to weeksText(course.weeks, currentWeek),
+                "备注" to course.remark
+            ),
+            maxValueLines = mapOf("备注" to 12)
         )
     }
 }

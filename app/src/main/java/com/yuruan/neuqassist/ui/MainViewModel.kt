@@ -9,6 +9,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.yuruan.neuqassist.data.AcademicCalculator
+import com.yuruan.neuqassist.data.AcademicLocalData
+import com.yuruan.neuqassist.data.AcademicLocalStore
+import com.yuruan.neuqassist.data.AcademicSyncOutcome
+import com.yuruan.neuqassist.data.AcademicSyncService
 import com.yuruan.neuqassist.data.AppConfig
 import com.yuruan.neuqassist.data.AppError
 import com.yuruan.neuqassist.data.ClassroomService
@@ -18,7 +23,10 @@ import com.yuruan.neuqassist.data.CloudService
 import com.yuruan.neuqassist.data.CourseItem
 import com.yuruan.neuqassist.data.CourseFileImport
 import com.yuruan.neuqassist.data.CourseFileParser
+import com.yuruan.neuqassist.data.CustomExamItem
 import com.yuruan.neuqassist.data.DateUtil
+import com.yuruan.neuqassist.data.ExamNoteItem
+import com.yuruan.neuqassist.data.ExamScheduleBridge
 import com.yuruan.neuqassist.data.Keys
 import com.yuruan.neuqassist.data.Logger
 import com.yuruan.neuqassist.data.Personalize
@@ -131,6 +139,32 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // ===== 小秦帮页状态（对应 XiaoQinView.ets） =====
     var sessionModeLabel by mutableStateOf("")
 
+    // ===== 生活服务（纯本地学业功能） =====
+    private val academicSyncService = AcademicSyncService(context, settings)
+    private var academicSyncJob: kotlinx.coroutines.Job? = null
+    private var academicLastOp: String = "lightweight" // "lightweight" | "semester:<id>" | "backfill"
+
+    var enrollmentYear by mutableStateOf(settings.enrollmentYear)
+        private set
+    var academicData by mutableStateOf(AcademicLocalData())
+        private set
+    var academicSyncBusy by mutableStateOf(false)
+        private set
+    var academicSyncStatus by mutableStateOf("")
+        private set
+    var academicSyncError by mutableStateOf("")
+        private set
+    var academicSyncSuccessMsg by mutableStateOf("")
+        private set
+    var academicCooldownLeft by mutableStateOf(academicSyncService.cooldownRemainSeconds())
+        private set
+    var academicSessionExpired by mutableStateOf(false)
+        private set
+    var academicSegmentPause by mutableStateOf<AcademicSyncOutcome.PausedForSegment?>(null)
+        private set
+    var academicAccountMismatchTag by mutableStateOf("")
+        private set
+
     // ===== 个性化中心状态（对应 hap common/Personalize.ets 的 AppStorage 联动） =====
     // 读取侧已在 SettingsStore 内做合法值校验（损坏值回退默认），这里直接持有 Compose 状态
     /** 主题预设键（'blue' | 'orange' | 'green' | 'purple'） */
@@ -142,6 +176,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** 课表卡片风格（'soft' 柔和浅底 / 'solid' 经典实色） */
     var scheduleCardStyle by mutableStateOf(settings.scheduleCardStyle)
         private set
+
+    /** 壁纸沉浸模式仅在「经典实色」风格且开启背景时实际生效；柔和态下始终保持纯净灰白底 */
+    val effectiveBgEnabled: Boolean
+        get() = Personalize.isWallpaperEffectivelyActive(scheduleCardStyle, bgEnabled)
     /** 课表卡片圆角（dp，2-16） */
     var scheduleCardRadius by mutableStateOf(settings.scheduleCardRadius)
         private set
@@ -245,6 +283,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             "webvpn" -> "已登录（WebVPN 会话）"
             else -> "已登录（教务直连会话）"
         }
+        academicData = AcademicLocalStore.load(context)
     }
 
     // ===== 空教室查询 =====
@@ -463,8 +502,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             while (true) {
                 val left = WebvpnSession.Cooldown.cooldownLeft
+                val acadLeft = academicSyncService.cooldownRemainSeconds()
                 cooldownLeft = left
-                if (left <= 0) {
+                academicCooldownLeft = acadLeft
+                if (left <= 0 && acadLeft <= 0) {
                     // 未进入冷却：降频为 1 秒一次（仅用于发现冷却开始）
                     delay(1000)
                 } else {
@@ -719,6 +760,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         service = null
         webChannelFailed = false
         eamsWarmBase = ""
+        academicSyncService.invalidateWarm()
+        academicSessionExpired = false
+        academicSyncError = ""
         errorMsg = ""
         importError = ""
         terms = emptyList()
@@ -734,6 +778,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         service = null
         eamsWarmBase = ""
         eamsWarmAt = 0L
+        academicSyncService.invalidateWarm()
+        academicSessionExpired = false
         try {
             CookieManager.getInstance().apply {
                 removeAllCookies(null)
@@ -988,11 +1034,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         settings.scheduleFontScale = k
     }
 
-    /** 切换课表卡片风格（柔和 / 经典实色） */
+    /** 切换课表卡片风格（柔和 / 经典实色）：切入经典实色时自动激活壁纸沉浸兼容态，切回柔和时无损保留原壁纸配置 */
     fun updateScheduleCardStyle(key: String) {
         val k = Personalize.normalizeCardStyle(key)
+        val enteringSolid = scheduleCardStyle != Personalize.CARD_STYLE_SOLID && k == Personalize.CARD_STYLE_SOLID
         scheduleCardStyle = k
         settings.scheduleCardStyle = k
+        if (enteringSolid && !bgEnabled) {
+            bgEnabled = true
+            settings.bgEnabled = true
+        }
+    }
+
+    /** 快捷切换至经典实色并启用壁纸兼容模式 */
+    fun switchToSolidWithWallpaper() {
+        scheduleCardStyle = Personalize.CARD_STYLE_SOLID
+        settings.scheduleCardStyle = Personalize.CARD_STYLE_SOLID
+        if (!bgEnabled) {
+            bgEnabled = true
+            settings.bgEnabled = true
+        }
     }
 
     /** 设置课表卡片圆角：拖动过程仅更新状态（persist=false），松手才写盘 */
@@ -1103,7 +1164,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         volumeKeyWeekSwitch = Personalize.DEFAULT_VOLUME_KEY_WEEK_SWITCH
         volumeKeyReverse = Personalize.DEFAULT_VOLUME_KEY_REVERSE
         defaultLaunchTab = Personalize.DEFAULT_LAUNCH_TAB
-        bgEnabled = true
+        bgEnabled = Personalize.DEFAULT_BG_ENABLED
         bgImagePath = ""
         bgVersion = System.currentTimeMillis()
         bgDim = Personalize.DEFAULT_BG_DIM
@@ -1130,5 +1191,304 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }.timeInMillis
         val shift = Math.round((today - base) / 86400000.0).toInt()
         return if (shift < 0) 0 else shift
+    }
+
+    // ===== 生活服务（纯本地学业同步、备注、自定义考试与课表联动） =====
+
+    fun saveEnrollmentYear(year: Int) {
+        val normalized = year.coerceIn(2005, 2030)
+        val changed = enrollmentYear != normalized
+        enrollmentYear = normalized
+        settings.enrollmentYear = normalized
+        if (changed) {
+            viewModelScope.launch {
+                val (y, m) = AcademicCalculator.currentYearAndMonth()
+                academicData = AcademicLocalStore.update(context) { cur ->
+                    cur.copy(
+                        semesterCalendarUpdatedAt = 0L,
+                        semesters = AcademicCalculator.filterSemestersByEnrollment(cur.semesters, normalized, y, m)
+                    )
+                }
+            }
+        }
+    }
+
+    private fun handleAcademicOutcome(outcome: AcademicSyncOutcome) {
+        when (outcome) {
+            is AcademicSyncOutcome.Success -> {
+                academicData = outcome.data
+                academicSyncSuccessMsg = outcome.summary
+                academicSyncError = ""
+                academicSessionExpired = false
+                academicSegmentPause = null
+            }
+            is AcademicSyncOutcome.Cooldown -> {
+                academicCooldownLeft = outcome.remainSeconds
+                academicSyncError = "教务请求处于限流冷却保护期，请等待 ${outcome.remainSeconds} 秒后再试"
+            }
+            is AcademicSyncOutcome.RateLimited -> {
+                academicCooldownLeft = outcome.cooldownSeconds
+                academicSyncError = "触发教务网关访问频率保护，已立即熔断并冷却 ${outcome.cooldownSeconds} 秒"
+            }
+            is AcademicSyncOutcome.SessionExpired -> {
+                academicData = outcome.partialData
+                academicSessionExpired = true
+                academicSyncError = outcome.message
+            }
+            is AcademicSyncOutcome.AccountMismatch -> {
+                academicData = outcome.partialData
+                academicAccountMismatchTag = outcome.newAccountTag
+            }
+            is AcademicSyncOutcome.PausedForSegment -> {
+                academicData = outcome.data
+                academicSegmentPause = outcome
+                academicSyncStatus = ""
+            }
+            is AcademicSyncOutcome.Cancelled -> {
+                academicData = outcome.data
+                academicSyncSuccessMsg = outcome.message
+            }
+            is AcademicSyncOutcome.Failed -> {
+                academicData = outcome.partialData
+                academicSyncError = outcome.message
+            }
+        }
+    }
+
+    private fun resolveAcademicWebvpnMode(): Boolean =
+        if (sessionMode.isNotEmpty()) sessionMode == "webvpn" else useWebvpn
+
+    fun startAcademicLightweightSync(allowAccountSwitch: Boolean = false) {
+        if (academicSyncBusy) return
+        val year = enrollmentYear
+        if (year !in 2005..2030) {
+            academicSyncError = "请先设置入学年份"
+            return
+        }
+        academicLastOp = "lightweight"
+        academicSyncBusy = true
+        academicSyncError = ""
+        academicSyncSuccessMsg = ""
+        academicSessionExpired = false
+        academicSegmentPause = null
+        academicSyncStatus = "准备同步学业数据…"
+
+        academicSyncJob = viewModelScope.launch {
+            try {
+                val outcome = academicSyncService.syncLightweight(
+                    enrollmentYear = year,
+                    useWebvpn = resolveAcademicWebvpnMode(),
+                    sessionCookies = sessionCookies,
+                    allowAccountSwitch = allowAccountSwitch,
+                    onProgress = { msg -> academicSyncStatus = msg }
+                )
+                handleAcademicOutcome(outcome)
+            } finally {
+                academicSyncBusy = false
+                academicSyncStatus = ""
+            }
+        }
+    }
+
+    fun fetchAcademicSemesterExams(semesterId: String, allowAccountSwitch: Boolean = false) {
+        if (academicSyncBusy || semesterId.isBlank()) return
+        val year = enrollmentYear.coerceIn(2005, 2030)
+        academicLastOp = "semester:$semesterId"
+        academicSyncBusy = true
+        academicSyncError = ""
+        academicSyncSuccessMsg = ""
+        academicSessionExpired = false
+        academicSyncStatus = "准备按需拉取该学期考试…"
+
+        academicSyncJob = viewModelScope.launch {
+            try {
+                val outcome = academicSyncService.syncSingleSemester(
+                    semesterId = semesterId,
+                    enrollmentYear = year,
+                    useWebvpn = resolveAcademicWebvpnMode(),
+                    sessionCookies = sessionCookies,
+                    allowAccountSwitch = allowAccountSwitch,
+                    onProgress = { msg -> academicSyncStatus = msg }
+                )
+                handleAcademicOutcome(outcome)
+            } finally {
+                academicSyncBusy = false
+                academicSyncStatus = ""
+            }
+        }
+    }
+
+    fun fetchAcademicSingleBatch(semesterId: String, batchId: String) {
+        if (academicSyncBusy || semesterId.isBlank() || batchId.isBlank()) return
+        academicSyncBusy = true
+        academicSyncError = ""
+        academicSyncSuccessMsg = ""
+        academicSessionExpired = false
+        academicSyncStatus = "正在点拉指定批次…"
+
+        academicSyncJob = viewModelScope.launch {
+            try {
+                val outcome = academicSyncService.syncSingleBatch(
+                    semesterId = semesterId,
+                    batchId = batchId,
+                    useWebvpn = resolveAcademicWebvpnMode(),
+                    sessionCookies = sessionCookies,
+                    onProgress = { msg -> academicSyncStatus = msg }
+                )
+                handleAcademicOutcome(outcome)
+            } finally {
+                academicSyncBusy = false
+                academicSyncStatus = ""
+            }
+        }
+    }
+
+    fun startAcademicHistoryBackfill(allowAccountSwitch: Boolean = false) {
+        if (academicSyncBusy) return
+        val year = enrollmentYear
+        if (year !in 2005..2030) {
+            academicSyncError = "请先设置入学年份"
+            return
+        }
+        academicLastOp = "backfill"
+        academicSyncBusy = true
+        academicSyncError = ""
+        academicSyncSuccessMsg = ""
+        academicSessionExpired = false
+        academicSegmentPause = null
+        academicSyncStatus = "准备补齐历年考试安排…"
+
+        academicSyncJob = viewModelScope.launch {
+            try {
+                val outcome = academicSyncService.backfillHistoricalExams(
+                    enrollmentYear = year,
+                    useWebvpn = resolveAcademicWebvpnMode(),
+                    sessionCookies = sessionCookies,
+                    allowAccountSwitch = allowAccountSwitch,
+                    onProgress = { msg -> academicSyncStatus = msg }
+                )
+                handleAcademicOutcome(outcome)
+            } finally {
+                academicSyncBusy = false
+                academicSyncStatus = ""
+            }
+        }
+    }
+
+    fun dismissAcademicSegmentPause() {
+        academicSegmentPause = null
+    }
+
+    fun confirmAcademicAccountSwitch() {
+        academicAccountMismatchTag = ""
+        when {
+            academicLastOp == "lightweight" -> startAcademicLightweightSync(allowAccountSwitch = true)
+            academicLastOp == "backfill" -> startAcademicHistoryBackfill(allowAccountSwitch = true)
+            academicLastOp.startsWith("semester:") -> {
+                fetchAcademicSemesterExams(
+                    academicLastOp.removePrefix("semester:"),
+                    allowAccountSwitch = true
+                )
+            }
+        }
+    }
+
+    fun dismissAcademicAccountMismatch() {
+        academicAccountMismatchTag = ""
+    }
+
+    fun pauseAcademicSync(reason: String = "已暂停同步，已获取数据已保存") {
+        if (!academicSyncBusy) return
+        academicSyncService.requestCancel()
+        academicSyncJob?.cancel()
+        academicSyncJob = null
+        academicSyncBusy = false
+        academicSyncStatus = ""
+        academicSyncSuccessMsg = reason
+        viewModelScope.launch {
+            academicData = AcademicLocalStore.load(context)
+        }
+    }
+
+    fun saveEamsExamNote(key: String, note: String) {
+        if (key.isBlank()) return
+        val trimmed = note.trim()
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            academicData = AcademicLocalStore.update(context) { cur ->
+                val list = cur.examNotes.filterNot { it.key == key }.toMutableList()
+                if (trimmed.isNotEmpty()) {
+                    list.add(ExamNoteItem(key = key, note = trimmed, updatedAt = now))
+                }
+                cur.copy(examNotes = list)
+            }
+        }
+    }
+
+    fun saveCustomExam(item: CustomExamItem) {
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val normItem = item.copy(
+                id = item.id.ifBlank { "c_${now}" },
+                name = item.name.trim(),
+                category = item.category.trim().ifEmpty { "自定义考试" },
+                semesterLabel = item.semesterLabel.ifBlank {
+                    AcademicCalculator.inferSemesterLabelFromDate(item.examDate)
+                },
+                room = item.room.trim(),
+                seat = item.seat.trim(),
+                note = item.note.trim(),
+                createdAt = if (item.createdAt > 0L) item.createdAt else now,
+                updatedAt = now
+            )
+            academicData = AcademicLocalStore.update(context) { cur ->
+                val list = cur.customExams.toMutableList()
+                val idx = list.indexOfFirst { it.id == normItem.id }
+                if (idx >= 0) list[idx] = normItem else list.add(normItem)
+                cur.copy(customExams = list)
+            }
+        }
+    }
+
+    fun deleteCustomExam(id: String, alsoRemoveFromSchedule: Boolean) {
+        viewModelScope.launch {
+            academicData = AcademicLocalStore.update(context) { cur ->
+                cur.copy(customExams = cur.customExams.filterNot { it.id == id })
+            }
+            if (alsoRemoveFromSchedule) {
+                deleteCourse(ExamScheduleBridge.examCourseIdForCustom(id))
+            }
+        }
+    }
+
+    fun upsertExamCourseToSchedule(course: CourseItem) {
+        val merged = ExamScheduleBridge.mergeExamCourses(scheduleCourses, listOf(course))
+        saveCourses(merged)
+    }
+
+    fun batchUpsertExamCourses(courses: List<CourseItem>) {
+        if (courses.isEmpty()) return
+        val merged = ExamScheduleBridge.mergeExamCourses(scheduleCourses, courses)
+        saveCourses(merged)
+    }
+
+    fun removeExamCourseFromSchedule(courseId: String) {
+        deleteCourse(courseId)
+    }
+
+    fun clearAllAcademicData(alsoRemoveScheduleExams: Boolean) {
+        pauseAcademicSync("")
+        viewModelScope.launch {
+            AcademicLocalStore.clearAll(context)
+            academicData = AcademicLocalData()
+            academicSyncError = ""
+            academicSessionExpired = false
+            academicSegmentPause = null
+            academicAccountMismatchTag = ""
+            if (alsoRemoveScheduleExams) {
+                saveCourses(ExamScheduleBridge.removeAllExamCourses(scheduleCourses))
+            }
+            academicSyncSuccessMsg = "已清除全部本地学业数据"
+        }
     }
 }

@@ -68,6 +68,14 @@ object Keys {
     /** 冷启动默认栏目：0=课表查询 1=空教室 2=小秦帮 */
     const val KEY_DEFAULT_LAUNCH_TAB = "defaultLaunchTab"
 
+    // —— 生活服务（纯本地学业数据，绝不云备份或上传） ——
+    /** 入学年份（0 = 未设置，首次进入引导设置） */
+    const val KEY_ENROLLMENT_YEAR = "enrollmentYear"
+    /** 教务限流熔断冷却截止时间戳（ms，0 = 无冷却） */
+    const val KEY_ACADEMIC_COOLDOWN_UNTIL = "academicCooldownUntil"
+    /** 本地学业数据文件名（沙箱 filesDir 下，已在备份规则中显式排除） */
+    const val ACADEMIC_LOCAL_FILE = "academic_local.json"
+
     /** 密码的加密存储别名（EncryptedSharedPreferences 键） */
     const val ALIAS_JWXT_PASSWORD = "jwxt_password"
     const val ALIAS_WEBVPN_PASSWORD = "webvpn_password"

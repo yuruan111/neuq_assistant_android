@@ -30,6 +30,7 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.RenderEffect as ComposeRenderEffect
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.translate
@@ -164,7 +165,7 @@ fun Modifier.glassPressBounce(
 @Composable
 fun LiquidGlassSurface(
     backdrop: LiquidGlassBackdrop?,
-    shape: RoundedCornerShape,
+    shape: Shape,
     cornerRadius: Dp,
     modifier: Modifier = Modifier,
     blurRadius: Dp = 14.dp,

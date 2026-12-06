@@ -55,6 +55,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -69,7 +70,10 @@ import com.yuruan.neuqassist.data.Personalize
 import com.yuruan.neuqassist.data.TimeSlot
 import com.yuruan.neuqassist.data.layoutCourseBlocks
 import com.yuruan.neuqassist.data.splitCoursePlace
+import com.yuruan.neuqassist.ui.theme.AppRadius
+import com.yuruan.neuqassist.ui.theme.AppTracking
 import com.yuruan.neuqassist.ui.theme.LocalAppColors
+import com.yuruan.neuqassist.ui.theme.LocalWallpaperActive
 import com.yuruan.neuqassist.ui.theme.courseColorSpecAt
 import com.yuruan.neuqassist.ui.theme.desaturateColor
 
@@ -152,12 +156,24 @@ fun CourseGridView(
     availableHeight: Dp = 480.dp
 ) {
     val colors = LocalAppColors.current
+    val wpActive = LocalWallpaperActive.current
+    val isSolidCards = Personalize.normalizeCardStyle(cardStyle) == Personalize.CARD_STYLE_SOLID
     val slotCount = if (timeSlots.isEmpty()) 12 else timeSlots.size
-    val dashLineColor = if (lineWeightSolid) colors.gridDashSolid else colors.gridDashNormal
+    val dashLineColor = when {
+        lineWeightSolid -> colors.gridDashSolid
+        wpActive -> colors.wpGridLineNormal
+        else -> colors.gridDashNormal
+    }
     val layouts = layoutCourseBlocks(courses)
     val visibleDays = resolveVisibleDayCount(courses, autoHideWeekend)
     val accent = MaterialTheme.colorScheme.primary
-    val todayColTint = accent.copy(alpha = if (colors.isDark) 0.09f else 0.06f)
+    val todayColTint = accent.copy(
+        alpha = if (colors.isDark) {
+            if (wpActive) 0.12f else 0.08f
+        } else {
+            if (wpActive) 0.075f else 0.036f
+        }
+    )
     val currentOnBlankDoubleTap by rememberUpdatedState(onBlankDoubleTap)
     var eveningExpanded by remember(courses) { mutableStateOf(false) }
 
@@ -202,15 +218,15 @@ fun CourseGridView(
             metrics.breakGaps.map { it.afterSlotIndex }.toSet()
         }
         val dayGridHeightDp = metrics.foldRowTopDp ?: metrics.totalHeightDp
-        val dashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f) }
         val density = LocalDensity.current.density
 
         Column(modifier = Modifier.fillMaxSize()) {
-            // ===== 顶部星期表头（吸顶不随网格滚动；无边框，今天列顶部圆角淡底 + 品牌色日期胶囊） =====
+            // ===== 顶部星期表头（吸顶不随网格滚动；底部 1dp 发丝线，今天列顶部圆角淡底 + 品牌色日期胶囊） =====
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(HEADER_H)
+                    .background(if (wpActive) colors.wpSchedHeaderBg else Color.Transparent)
             ) {
                 // 左上角：月份
                 Box(
@@ -221,8 +237,9 @@ fun CourseGridView(
                 ) {
                     Text(
                         text = monthLabel,
-                        fontSize = 10.sp,
+                        fontSize = 10.5.sp,
                         fontWeight = FontWeight.SemiBold,
+                        style = TextStyle(fontFeatureSettings = AppTracking.TABULAR_NUMS),
                         color = colors.textTertiary,
                         maxLines = 1
                     )
@@ -242,7 +259,7 @@ fun CourseGridView(
                             )
                             .clip(
                                 if (isToday) {
-                                    RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)
+                                    RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp)
                                 } else {
                                     RoundedCornerShape(0.dp)
                                 }
@@ -252,13 +269,13 @@ fun CourseGridView(
                     ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     text = DAY_CHARS[d],
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (isToday) FontWeight.Bold else FontWeight.SemiBold,
                                     color = if (isToday) accent else colors.textSecondary
                                 )
                                 if (d < restFlags.size && restFlags[d]) {
@@ -280,17 +297,18 @@ fun CourseGridView(
                             }
                             Box(
                                 modifier = Modifier
-                                    .defaultMinSize(minWidth = 28.dp)
-                                    .height(18.dp)
-                                    .clip(RoundedCornerShape(9.dp))
+                                    .defaultMinSize(minWidth = 24.dp)
+                                    .height(19.dp)
+                                    .clip(RoundedCornerShape(AppRadius.Full))
                                     .background(if (isToday) accent else Color.Transparent)
-                                    .padding(horizontal = 5.dp),
+                                    .padding(horizontal = 6.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = dayText,
-                                    fontSize = 10.5.sp,
-                                    fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    style = TextStyle(fontFeatureSettings = AppTracking.TABULAR_NUMS),
                                     color = if (isToday) colors.textOnAccent else colors.textTertiary,
                                     maxLines = 1,
                                     softWrap = false
@@ -300,6 +318,12 @@ fun CourseGridView(
                     }
                 }
             }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(if (wpActive) colors.wpSchedHeaderDivider else colors.hairline)
+            )
 
             // ===== 可滚动网格区（节次栏 + 午休/晚饭分隔 + 晚课折叠 + 当前时间线 + 课程卡片） =====
             Column(
@@ -342,6 +366,21 @@ fun CourseGridView(
 
                             Canvas(modifier = Modifier.fillMaxSize()) {
                                 val strokePx = 1.dp.toPx()
+                                val vertLineColor = if (wpActive) {
+                                    colors.wpGridColDivider
+                                } else {
+                                    colors.hairline.copy(alpha = 0.55f)
+                                }
+                                val colW = size.width / visibleDays
+                                for (c in 1 until visibleDays) {
+                                    val x = colW * c
+                                    drawLine(
+                                        color = vertLineColor,
+                                        start = Offset(x, 0f),
+                                        end = Offset(x, size.height),
+                                        strokeWidth = strokePx
+                                    )
+                                }
                                 for (i in 1 until metrics.visibleSlotCount step 2) {
                                     if (i < metrics.visibleSlotCount - 1 && i !in gapAfterIndices) {
                                         val y = (metrics.slotTopDp[i] + metrics.slotHeightDp).dp.toPx()
@@ -349,19 +388,17 @@ fun CourseGridView(
                                             color = dashLineColor,
                                             start = Offset(0f, y),
                                             end = Offset(size.width, y),
-                                            strokeWidth = strokePx,
-                                            pathEffect = dashEffect
+                                            strokeWidth = strokePx
                                         )
                                     }
                                 }
                                 if (timeline != null) {
                                     val yPx = timeline.yDp.dp.toPx().coerceIn(0f, size.height)
                                     drawLine(
-                                        color = accent.copy(alpha = 0.45f),
+                                        color = accent.copy(alpha = 0.18f),
                                         start = Offset(0f, yPx),
                                         end = Offset(size.width, yPx),
-                                        strokeWidth = 1.dp.toPx(),
-                                        pathEffect = dashEffect
+                                        strokeWidth = 1.dp.toPx()
                                     )
                                 }
                             }
@@ -374,6 +411,13 @@ fun CourseGridView(
                             .width(SIDE_W)
                             .fillMaxHeight()
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .width(1.dp)
+                                .fillMaxHeight()
+                                .background(colors.hairline.copy(alpha = 0.6f))
+                        )
                         for (i in 0 until metrics.visibleSlotCount) {
                             val isActiveSlot = timeline?.activeSlotIndex == i
                             val activeTimeText = if (isActiveSlot) timeline?.timeText else null
@@ -390,24 +434,25 @@ fun CourseGridView(
                                 ) {
                                     Text(
                                         text = "${i + 1}",
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        style = TextStyle(fontFeatureSettings = AppTracking.TABULAR_NUMS),
                                         color = if (isActiveSlot) accent else colors.textPrimary,
                                         maxLines = 1
                                     )
                                     if (activeTimeText != null) {
                                         Box(
                                             modifier = Modifier
-                                                .clip(RoundedCornerShape(5.dp))
+                                                .clip(RoundedCornerShape(4.dp))
                                                 .background(accent)
-                                                .padding(horizontal = 3.dp, vertical = 1.dp),
+                                                .padding(horizontal = 4.dp, vertical = 1.dp),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Text(
                                                 text = activeTimeText,
                                                 fontSize = 8.5.sp,
-                                                fontFamily = FontFamily.Monospace,
                                                 fontWeight = FontWeight.Bold,
+                                                style = TextStyle(fontFeatureSettings = AppTracking.TABULAR_NUMS),
                                                 color = colors.textOnAccent,
                                                 maxLines = 1,
                                                 softWrap = false,
@@ -417,9 +462,9 @@ fun CourseGridView(
                                     } else {
                                         Text(
                                             text = timeSlots.getOrNull(i)?.startTime ?: "",
-                                            fontSize = 8.5.sp,
-                                            fontFamily = FontFamily.Monospace,
-                                            color = colors.textTertiary,
+                                            fontSize = 9.sp,
+                                            style = TextStyle(fontFeatureSettings = AppTracking.TABULAR_NUMS),
+                                            color = colors.textQuaternary,
                                             maxLines = 1,
                                             softWrap = false
                                         )
@@ -455,15 +500,15 @@ fun CourseGridView(
                                     .offset(x = 2.dp, y = tagTopDp.dp)
                                     .width(30.dp)
                                     .height(15.dp)
-                                    .clip(RoundedCornerShape(5.dp))
+                                    .clip(RoundedCornerShape(4.dp))
                                     .background(accent),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = timeline.timeText,
                                     fontSize = 8.5.sp,
-                                    fontFamily = FontFamily.Monospace,
                                     fontWeight = FontWeight.Bold,
+                                    style = TextStyle(fontFeatureSettings = AppTracking.TABULAR_NUMS),
                                     color = colors.textOnAccent,
                                     maxLines = 1,
                                     softWrap = false,
@@ -475,14 +520,19 @@ fun CourseGridView(
 
                     // 3. 午休 / 晚饭长课间分隔行
                     for (gap in metrics.breakGaps) {
+                        val breakDetail = if (gap.afterSlotIndex in 0 until timeSlots.size - 1) {
+                            "${gap.label} · ${timeSlots[gap.afterSlotIndex].endTime} – ${timeSlots[gap.afterSlotIndex + 1].startTime}"
+                        } else {
+                            gap.label
+                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .offset(y = gap.topDp.dp)
                                 .height(gap.heightDp.dp)
-                                .padding(horizontal = 6.dp),
+                                .padding(horizontal = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Box(
                                 modifier = Modifier
@@ -491,10 +541,11 @@ fun CourseGridView(
                                     .background(colors.breakLine)
                             )
                             Text(
-                                text = gap.label,
-                                fontSize = 9.5.sp,
+                                text = breakDetail,
+                                fontSize = 10.sp,
                                 fontWeight = FontWeight.Medium,
-                                color = colors.textTertiary,
+                                style = TextStyle(fontFeatureSettings = AppTracking.TABULAR_NUMS),
+                                color = colors.textQuaternary,
                                 maxLines = 1
                             )
                             Box(
@@ -596,9 +647,19 @@ fun CourseGridView(
                                     .fillMaxHeight()
                             ) {
                                 val yPx = timeline.yDp.dp.toPx().coerceIn(0f, size.height)
+                                val haloStrokeColor = colors.textOnAccent.copy(alpha = 0.78f)
+                                val ringStrokeColor = colors.textOnAccent.copy(alpha = 0.92f)
                                 if (todayIndex in 0 until visibleDays) {
                                     val colW = size.width / visibleDays
                                     val todayLeft = colW * todayIndex
+                                    if (isSolidCards) {
+                                        drawLine(
+                                            color = haloStrokeColor,
+                                            start = Offset(todayLeft, yPx),
+                                            end = Offset(todayLeft + colW, yPx),
+                                            strokeWidth = 4.dp.toPx()
+                                        )
+                                    }
                                     drawLine(
                                         color = accent,
                                         start = Offset(todayLeft, yPx),
@@ -606,10 +667,17 @@ fun CourseGridView(
                                         strokeWidth = 2.dp.toPx()
                                     )
                                     drawCircle(
-                                        color = accent.copy(alpha = 0.25f),
-                                        radius = 7.dp.toPx(),
+                                        color = accent.copy(alpha = if (isSolidCards) 0.28f else 0.25f),
+                                        radius = if (isSolidCards) 7.5.dp.toPx() else 7.dp.toPx(),
                                         center = Offset(todayLeft, yPx)
                                     )
+                                    if (isSolidCards) {
+                                        drawCircle(
+                                            color = ringStrokeColor,
+                                            radius = 5.5.dp.toPx(),
+                                            center = Offset(todayLeft, yPx)
+                                        )
+                                    }
                                     drawCircle(
                                         color = accent,
                                         radius = 4.dp.toPx(),
@@ -620,6 +688,14 @@ fun CourseGridView(
                                     val endX = size.width
                                     val startX = (endX - 12.dp.toPx()).coerceAtLeast(0f)
                                     val dotX = (endX - 5.dp.toPx()).coerceAtLeast(0f)
+                                    if (isSolidCards) {
+                                        drawLine(
+                                            color = haloStrokeColor,
+                                            start = Offset(startX, yPx),
+                                            end = Offset(endX, yPx),
+                                            strokeWidth = 4.dp.toPx()
+                                        )
+                                    }
                                     drawLine(
                                         color = accent,
                                         start = Offset(startX, yPx),
@@ -627,10 +703,17 @@ fun CourseGridView(
                                         strokeWidth = 2.dp.toPx()
                                     )
                                     drawCircle(
-                                        color = accent.copy(alpha = 0.25f),
-                                        radius = 7.dp.toPx(),
+                                        color = accent.copy(alpha = if (isSolidCards) 0.28f else 0.25f),
+                                        radius = if (isSolidCards) 7.5.dp.toPx() else 7.dp.toPx(),
                                         center = Offset(dotX, yPx)
                                     )
+                                    if (isSolidCards) {
+                                        drawCircle(
+                                            color = ringStrokeColor,
+                                            radius = 5.5.dp.toPx(),
+                                            center = Offset(dotX, yPx)
+                                        )
+                                    }
                                     drawCircle(
                                         color = accent,
                                         radius = 4.dp.toPx(),
@@ -651,26 +734,28 @@ fun CourseGridView(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Spacer(modifier = Modifier.width(SIDE_W))
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(horizontal = 4.dp, vertical = 4.dp)
-                                    .fillMaxHeight()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(colors.foldPillBg)
-                                    .clickable { eveningExpanded = true },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                        .fillMaxHeight()
+                                        .clip(RoundedCornerShape(AppRadius.Sm))
+                                        .background(if (wpActive) colors.wpTileBg else colors.foldPillBg)
+                                        .clickable { eveningExpanded = true },
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    Text(
-                                        text = "${metrics.eveningFoldStartSection}–${metrics.eveningFoldEndSection} 节 本周无课",
-                                        fontSize = 11.sp,
-                                        color = colors.textSecondary,
-                                        maxLines = 1
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Text(
+                                            text = "${metrics.eveningFoldStartSection}–${metrics.eveningFoldEndSection} 节 · 本周无课",
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            style = TextStyle(fontFeatureSettings = AppTracking.TABULAR_NUMS),
+                                            color = colors.textTertiary,
+                                            maxLines = 1
+                                        )
                                     Canvas(modifier = Modifier.size(10.dp)) {
                                         val path = Path().apply {
                                             moveTo(size.width * 0.15f, size.height * 0.32f)
@@ -702,7 +787,7 @@ fun CourseGridView(
                             color = colors.textSecondary,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(colors.foldPillBg)
+                                .background(if (wpActive) colors.wpTileBg else colors.foldPillBg)
                                 .clickable { eveningExpanded = false }
                                 .padding(horizontal = 12.dp, vertical = 5.dp)
                         )
@@ -710,12 +795,15 @@ fun CourseGridView(
                 }
 
                 if (bottomHintText.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text = bottomHintText,
                         fontSize = 11.sp,
-                        color = colors.textTertiary,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                        color = colors.textQuaternary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 6.dp)
                     )
                 }
                 if (bottomAvoidPadding > 0.dp) {
@@ -749,41 +837,55 @@ private fun CourseBlock(
     val isNext = stateInfo.state == CourseTimeState.NEXT
 
     val bgColor = when {
-        isSolid && isPast -> desaturateColor(spec.solid, 0.24f)
-        isSolid -> spec.solid
-        isPast -> desaturateColor(spec.bg, 0.22f)
+        isSolid && isPast -> colors.solidPastBg
+        isSolid -> spec.solid.copy(alpha = 0.93f)
+        isPast -> colors.pastBg
         isOngoing -> spec.ongoingBg
         else -> spec.bg
     }
-    val barColor = if (isPast) desaturateColor(spec.bar, 0.24f) else spec.bar
+    val barColor = if (isPast) colors.pastBar else spec.bar
     val fgColor = when {
+        isSolid && isPast -> colors.textOnAccent.copy(alpha = 0.88f)
         isSolid -> colors.textOnAccent
-        isPast -> desaturateColor(spec.text, 0.24f)
+        isPast -> colors.pastText
         else -> spec.text
     }
     val shape = RoundedCornerShape(cardRadiusDp.dp)
     val cardAlpha = when {
-        isSolid && isPast -> 0.48f
-        isPast -> if (colors.isDark) 0.56f else 0.52f
+        isSolid -> 1f
+        isPast -> if (colors.isDark) 0.72f else 0.92f
         else -> 1f
     }
-    val ongoingBorderColor = if (isSolid) colors.textOnAccent.copy(alpha = 0.88f) else spec.bar
+    val ongoingBorderColor = if (isSolid) colors.textOnAccent.copy(alpha = 0.92f) else spec.bar.copy(alpha = 0.42f)
 
     Box(
         modifier = modifier
-            .padding(2.dp)
+            .padding(2.5.dp)
             .alpha(cardAlpha)
             .then(
-                if (isOngoing) {
-                    Modifier.shadow(
+                when {
+                    isOngoing && isSolid -> Modifier.shadow(
                         elevation = 6.dp,
                         shape = shape,
                         clip = false,
-                        ambientColor = spec.bar.copy(alpha = 0.35f),
-                        spotColor = spec.bar.copy(alpha = 0.35f)
+                        ambientColor = accent.copy(alpha = 0.28f),
+                        spotColor = accent.copy(alpha = 0.28f)
                     )
-                } else {
-                    Modifier
+                    isOngoing -> Modifier.shadow(
+                        elevation = 5.dp,
+                        shape = shape,
+                        clip = false,
+                        ambientColor = spec.bar.copy(alpha = 0.24f),
+                        spotColor = spec.bar.copy(alpha = 0.24f)
+                    )
+                    isSolid && !isPast -> Modifier.shadow(
+                        elevation = 3.dp,
+                        shape = shape,
+                        clip = false,
+                        ambientColor = colors.shadowPanel,
+                        spotColor = colors.shadowPanel
+                    )
+                    else -> Modifier
                 }
             )
             .clip(shape)
@@ -793,12 +895,23 @@ private fun CourseBlock(
             )
             .clickable { onClick() }
     ) {
+        if (isSolid && !isPast) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(colors.solidCardTopHighlight)
+            )
+        }
         if (!isSolid) {
             Box(
                 modifier = Modifier
                     .align(Alignment.CenterStart)
                     .fillMaxHeight()
-                    .width(3.5.dp)
+                    .padding(start = 3.dp, top = 6.dp, bottom = 6.dp)
+                    .width(3.dp)
+                    .clip(RoundedCornerShape(AppRadius.Full))
                     .background(barColor)
             )
         }
@@ -927,7 +1040,7 @@ private fun CourseBlock(
                                 Text(
                                     text = building,
                                     fontSize = Personalize.scaleCourseFont(9.5f, fontScaleKey).sp,
-                                    color = fgColor.copy(alpha = 0.80f),
+                                    color = fgColor.copy(alpha = if (isSolid) 0.90f else 0.80f),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     lineHeight = Personalize.scaleCourseFont(11f, fontScaleKey).sp
@@ -962,7 +1075,7 @@ private fun CourseBlock(
                     Text(
                         text = course.teacher,
                         fontSize = Personalize.scaleCourseFont(9.5f, fontScaleKey).sp,
-                        color = fgColor.copy(alpha = 0.72f),
+                        color = fgColor.copy(alpha = if (isSolid) 0.90f else 0.72f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         lineHeight = Personalize.scaleCourseFont(11f, fontScaleKey).sp

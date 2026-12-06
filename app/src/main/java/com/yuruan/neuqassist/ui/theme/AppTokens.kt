@@ -12,24 +12,33 @@ import androidx.compose.ui.unit.sp
  *  - 轻动效常量 & 纯 Kotlin 视觉计算工具（供 JVM 单测直接覆盖）
  */
 object AppFontSize {
-    val Display = 28.sp
-    val Title = 20.sp
+    val Display = 30.sp
+    val Title = 21.sp
     val Headline = 17.sp
-    val Body = 14.sp
+    val Body = 15.sp
     val Caption = 12.sp
     val Micro = 10.sp
 }
 
 object AppLineHeight {
-    val Body = 20.sp
+    val Body = 22.sp
     val Caption = 18.sp
+}
+
+object AppTracking {
+    val Display = (-0.84).sp
+    val Title = (-0.42).sp
+    val Headline = (-0.25).sp
+    val Body = (-0.15).sp
+    const val TABULAR_NUMS = "tnum"
 }
 
 object AppRadius {
     val Xs = 6.dp
-    val Sm = 10.dp
-    val Md = 14.dp
+    val Sm = 12.dp
+    val Md = 16.dp
     val Lg = 22.dp
+    val Hero = 26.dp
     val Full = 999.dp
 }
 

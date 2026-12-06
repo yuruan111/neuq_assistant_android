@@ -85,6 +85,7 @@ import com.yuruan.neuqassist.ui.LiquidGlassSurface
 import com.yuruan.neuqassist.ui.MainViewModel
 import com.yuruan.neuqassist.ui.blurWallpaperBitmap
 import com.yuruan.neuqassist.ui.components.AppSheetScaffold
+import com.yuruan.neuqassist.ui.components.SettingRow
 import com.yuruan.neuqassist.ui.glassPressBounce
 import com.yuruan.neuqassist.ui.recordBackdrop
 import com.yuruan.neuqassist.ui.recordCompositeBackdrop
@@ -96,6 +97,7 @@ import com.yuruan.neuqassist.ui.screens.CoursesManagerScreen
 import com.yuruan.neuqassist.ui.screens.EmptyClassroomScreen
 import com.yuruan.neuqassist.ui.screens.FaqDialog
 import com.yuruan.neuqassist.ui.screens.ImportScheduleDialog
+import com.yuruan.neuqassist.ui.screens.LifeServiceScreen
 import com.yuruan.neuqassist.ui.screens.ScheduleScreen
 import com.yuruan.neuqassist.ui.screens.TermStartDialog
 import com.yuruan.neuqassist.ui.screens.TimeSlotsDialog
@@ -107,8 +109,10 @@ import com.yuruan.neuqassist.ui.theme.AppMotion
 import com.yuruan.neuqassist.ui.theme.AppRadius
 import com.yuruan.neuqassist.ui.theme.AppSpace
 import com.yuruan.neuqassist.ui.theme.LocalAppColors
+import com.yuruan.neuqassist.ui.theme.LocalWallpaperActive
 import com.yuruan.neuqassist.ui.theme.NEUQTheme
 import com.yuruan.neuqassist.ui.theme.computeBackdropOverlayAlphas
+import androidx.compose.material3.HorizontalDivider
 import java.util.Calendar
 
 /**
@@ -141,7 +145,11 @@ class MainActivity : ComponentActivity() {
             // 切换预设时整个 setContent 重组，底栏选中态 / 按钮 / 滑块 / 课表今日态全部联动
             val vm: MainViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
             val darkTheme = isSystemInDarkTheme()
-            NEUQTheme(darkTheme = darkTheme, primary = vm.themePrimary) {
+            NEUQTheme(
+                darkTheme = darkTheme,
+                primary = vm.themePrimary,
+                wallpaperActive = vm.effectiveBgEnabled
+            ) {
                 DisposableEffect(darkTheme) {
                     enableEdgeToEdge(
                         statusBarStyle = if (darkTheme) {
@@ -236,11 +244,11 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/** 底部 Tab 定义 */
-private enum class Tab(val title: String, val iconRes: Int) {
-    SCHEDULE("课表", com.yuruan.neuqassist.R.drawable.ic_tab_schedule),
-    CLASSROOM("空教室", com.yuruan.neuqassist.R.drawable.ic_tab_classroom),
-    XIAOQIN("小秦帮", com.yuruan.neuqassist.R.drawable.ic_tab_xiaoqin)
+/** 底部 Tab 定义（线性未选 / 实心选中成对映射） */
+private enum class Tab(val title: String, val iconRes: Int, val selectedIconRes: Int) {
+    SCHEDULE("课表", com.yuruan.neuqassist.R.drawable.ic_tab_schedule, com.yuruan.neuqassist.R.drawable.ic_tab_schedule_fill),
+    CLASSROOM("空教室", com.yuruan.neuqassist.R.drawable.ic_tab_classroom, com.yuruan.neuqassist.R.drawable.ic_tab_classroom_fill),
+    XIAOQIN("小秦帮", com.yuruan.neuqassist.R.drawable.ic_tab_xiaoqin, com.yuruan.neuqassist.R.drawable.ic_tab_xiaoqin_fill)
 }
 
 @Composable
@@ -263,6 +271,8 @@ fun MainScreen(
     var webViewTitle by remember { mutableStateOf("网页") }
     // 校历 PDF 查看页（Android WebView 不能渲染 PDF，走专用渲染器）
     var showCalendarPdf by remember { mutableStateOf(false) }
+    // 小秦帮「生活服务」全屏路由（记住状态以便从 WebLogin 返回时无缝继续）
+    var showLifeService by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
 
     // 对话框状态
@@ -280,7 +290,7 @@ fun MainScreen(
 
     val onScheduleTab = currentTab == Tab.SCHEDULE
     val hasScheduleOverlay = !vm.privacyAgreed ||
-        showWebLogin || webViewUrl != null || showCalendarPdf ||
+        showWebLogin || webViewUrl != null || showCalendarPdf || showLifeService ||
         showClassroomSettings || showAdjustPanel || showImport ||
         showTimeSlots || showTermStart || showCourses || showFaq ||
         showPreview || pendingEmptyImport != null
@@ -363,7 +373,7 @@ fun MainScreen(
     if (!vm.privacyAgreed) {
         Box(modifier = Modifier.fillMaxSize()) {
             AppBackdrop(
-                bgEnabled = vm.bgEnabled,
+                bgEnabled = vm.effectiveBgEnabled,
                 bgImagePath = vm.bgImagePath,
                 bgDim = vm.bgDim,
                 bgVersion = vm.bgVersion
@@ -443,10 +453,11 @@ fun MainScreen(
     }
 
     val colors = LocalAppColors.current
+    val wpActive = LocalWallpaperActive.current
     val liveGlassEnabled = Build.VERSION.SDK_INT >= 31
     val wallpaperBackdrop = rememberLiquidGlassBackdrop()
     val contentBackdrop = rememberLiquidGlassBackdrop()
-    LaunchedEffect(vm.bgEnabled, vm.bgDim, vm.bgImagePath, vm.bgVersion, colors.isDark) {
+    LaunchedEffect(vm.effectiveBgEnabled, vm.bgDim, vm.bgImagePath, vm.bgVersion, colors.isDark) {
         wallpaperBackdrop.version++
         contentBackdrop.version++
     }
@@ -468,7 +479,7 @@ fun MainScreen(
                 )
         ) {
             AppBackdrop(
-                bgEnabled = vm.bgEnabled,
+                bgEnabled = vm.effectiveBgEnabled,
                 bgImagePath = vm.bgImagePath,
                 bgDim = vm.bgDim,
                 bgVersion = vm.bgVersion,
@@ -574,13 +585,35 @@ fun MainScreen(
                         webLoginMode = if (vm.sessionMode == "eams") "eams" else "webvpn"
                         showWebLogin = true
                     },
+                    onSwitchLoginMode = {
+                        webLoginMode = if (vm.sessionMode == "eams") "webvpn" else "eams"
+                        showWebLogin = true
+                    },
                     onLogout = { vm.logout() },
                     onOpenCalendar = { showCalendarPdf = true },
+                    onOpenLifeService = { showLifeService = true },
                     wallpaperBackdrop = if (liveGlassEnabled) wallpaperBackdrop else null,
                     bottomAvoidPadding = dockBottomAvoidDp
                 )
             }
         }
+
+        // 2.5. 悬浮底栏下方渐隐遮罩（壁纸态释放底部 AGSL 真实折射，柔和态维持清晰收边；完全不拦截触摸）
+        val dockFadeMidAlpha = if (wpActive) 0.14f else 0.62f
+        val dockFadeEndAlpha = if (wpActive) 0.34f else 0.94f
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(92.dp + navBarBottom)
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color.Transparent,
+                        0.52f to colors.pageFallback.copy(alpha = dockFadeMidAlpha),
+                        1f to colors.pageFallback.copy(alpha = dockFadeEndAlpha)
+                    )
+                )
+        )
 
         // 3. 悬浮液态玻璃底栏（作为上层独立兄弟节点读取 contentBackdrop，不参与图层录制）
         LiquidGlassBottomNavBar(
@@ -592,6 +625,26 @@ fun MainScreen(
                 .navigationBarsPadding()
                 .padding(bottom = 12.dp)
         )
+
+        // ===== 「生活服务」全屏路由（叠加于底层 AppBackdrop 之上，支持跳转 WebLogin / 学期起点） =====
+        if (showLifeService) {
+            BackHandler { showLifeService = false }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(colors.pageFallback)
+            ) {
+                LifeServiceScreen(
+                    vm = vm,
+                    onGoWebLogin = {
+                        webLoginMode = if (vm.sessionMode == "eams") "eams" else "webvpn"
+                        showWebLogin = true
+                    },
+                    onOpenTermStart = { showTermStart = true },
+                    onBack = { showLifeService = false }
+                )
+            }
+        }
 
         // ===== 各对话框 =====
         if (showClassroomSettings) {
@@ -616,6 +669,7 @@ fun MainScreen(
 
         if (showAdjustPanel) {
             AdjustPanelSheet(
+                termStartKey = vm.settings.termStartDate,
                 onImport = { showAdjustPanel = false; showImport = true },
                 onTimes = { showAdjustPanel = false; showTimeSlots = true },
                 onTerm = { showAdjustPanel = false; showTermStart = true },
@@ -917,15 +971,15 @@ fun MainScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .navigationBarsPadding()
-                    .padding(bottom = 92.dp),
+                    .padding(bottom = 94.dp),
                 contentAlignment = Alignment.BottomCenter
             ) {
-                Surface(color = colors.toastBg, shape = RoundedCornerShape(AppRadius.Sm)) {
+                Surface(color = colors.toastBg, shape = RoundedCornerShape(AppRadius.Full)) {
                     Text(
                         text = toastMsg,
                         fontSize = AppFontSize.Caption,
                         color = colors.textOnAccent,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)
                     )
                 }
             }
@@ -938,9 +992,10 @@ fun MainScreen(
     }
 }
 
-/** 调整面板半模态（与小秦帮宫格统一：淡品牌色圆角方块 + 线性着色图标） */
+/** 调整课表半模态（统一圆角面板 + 20dp 灰度线性图标 + 发丝线列表，对齐样例 .sheet-panel） */
 @Composable
 private fun AdjustPanelSheet(
+    termStartKey: String,
     onImport: () -> Unit,
     onTimes: () -> Unit,
     onTerm: () -> Unit,
@@ -949,71 +1004,49 @@ private fun AdjustPanelSheet(
     onDismiss: () -> Unit
 ) {
     val colors = LocalAppColors.current
-    val primary = MaterialTheme.colorScheme.primary
     val items = listOf(
-        com.yuruan.neuqassist.R.drawable.ic_adjust_import to "导入课表",
-        com.yuruan.neuqassist.R.drawable.ic_adjust_times to "上课时间",
-        com.yuruan.neuqassist.R.drawable.ic_adjust_term to "学期起点",
-        com.yuruan.neuqassist.R.drawable.ic_adjust_courses to "课程管理",
-        com.yuruan.neuqassist.R.drawable.ic_adjust_faq to "常见问题"
+        Triple(com.yuruan.neuqassist.R.drawable.ic_adjust_import, "导入课表", "教务网页同步或本地课表文件"),
+        Triple(com.yuruan.neuqassist.R.drawable.ic_adjust_times, "上课时间", "东秦 12 节作息时间表"),
+        Triple(com.yuruan.neuqassist.R.drawable.ic_adjust_term, "学期起点", "$termStartKey · 自动推算当前周"),
+        Triple(com.yuruan.neuqassist.R.drawable.ic_adjust_courses, "课程管理", "查看、手动添加或调整课程"),
+        Triple(com.yuruan.neuqassist.R.drawable.ic_adjust_faq, "常见问题", "导入异常与周次校准说明")
     )
     AppSheetScaffold(
-        title = "调整",
-        subtitle = "导入课表、作息时间与课程管理",
+        title = "调整课表",
         onDismiss = onDismiss
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(AppSpace.Space2)) {
-            items.chunked(2).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(AppSpace.Space2)) {
-                    row.forEach { (icon, title) ->
-                        val interactionSource = remember { MutableInteractionSource() }
-                        val tileShape = RoundedCornerShape(AppRadius.Md)
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .glassPressBounce(interactionSource, pressedScale = AppMotion.PressScale)
-                                .clip(tileShape)
-                                .background(colors.surfaceCard, tileShape)
-                                .border(BorderStroke(1.dp, colors.lineSubtle), tileShape)
-                                .clickable(
-                                    interactionSource = interactionSource,
-                                    indication = null
-                                ) {
-                                    when (title) {
-                                        "导入课表" -> onImport()
-                                        "上课时间" -> onTimes()
-                                        "学期起点" -> onTerm()
-                                        "课程管理" -> onCourses()
-                                        else -> onFaq()
-                                    }
-                                }
-                                .padding(vertical = AppSpace.Space4),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(AppSpace.Space2)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(tileShape)
-                                    .background(primary.copy(alpha = if (colors.isDark) 0.18f else 0.12f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    painter = painterResource(icon),
-                                    contentDescription = title,
-                                    tint = primary,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
-                            Text(
-                                text = title,
-                                fontSize = AppFontSize.Body,
-                                fontWeight = FontWeight.Medium,
-                                color = colors.textPrimary
-                            )
+        val listShape = RoundedCornerShape(AppRadius.Md)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(listShape)
+                .background(colors.tileBg, listShape)
+        ) {
+            items.forEachIndexed { idx, (icon, title, sub) ->
+                SettingRow(
+                    title = title,
+                    subtitle = sub,
+                    onClick = {
+                        when (title) {
+                            "导入课表" -> onImport()
+                            "上课时间" -> onTimes()
+                            "学期起点" -> onTerm()
+                            "课程管理" -> onCourses()
+                            else -> onFaq()
                         }
-                    }
-                    if (row.size == 1) Spacer(modifier = Modifier.weight(1f))
+                    },
+                    leadingIcon = {
+                        Icon(
+                            painter = painterResource(icon),
+                            contentDescription = title,
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    },
+                    modifier = Modifier.padding(horizontal = AppSpace.Space3, vertical = AppSpace.Space2)
+                )
+                if (idx < items.lastIndex) {
+                    HorizontalDivider(thickness = 1.dp, color = colors.hairline)
                 }
             }
         }
@@ -1168,7 +1201,7 @@ private fun decodeSampledBitmap(file: java.io.File): android.graphics.Bitmap? {
     }
 }
 
-/** 悬浮液态玻璃底栏（带弹性水滴滑块与按压微弹） */
+/** 悬浮液态玻璃底栏（288dp 胶囊 + 实心/线性图标切换 + 弹性水滴滑块） */
 @Composable
 private fun LiquidGlassBottomNavBar(
     current: Tab,
@@ -1177,18 +1210,19 @@ private fun LiquidGlassBottomNavBar(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalAppColors.current
+    val wpActive = LocalWallpaperActive.current
     val primary = MaterialTheme.colorScheme.primary
     val pillShape = RoundedCornerShape(AppRadius.Full)
     LiquidGlassSurface(
         backdrop = backdrop,
         shape = pillShape,
         cornerRadius = 30.dp,
-        blurRadius = 16.dp,
-        tint = colors.glassTint,
+        blurRadius = 20.dp,
+        tint = if (wpActive) colors.wpDockTint else colors.glassTint,
         refractionStrength = 14.dp,
-        shadowElevation = 12.dp,
+        shadowElevation = if (wpActive) 14.dp else 12.dp,
         modifier = modifier
-            .width(304.dp)
+            .width(288.dp)
             .height(60.dp)
     ) {
         BoxWithConstraints(
@@ -1209,7 +1243,7 @@ private fun LiquidGlassBottomNavBar(
                     .width(slotWidth)
                     .fillMaxHeight()
                     .clip(pillShape)
-                    .background(primary.copy(alpha = if (colors.isDark) 0.22f else 0.14f))
+                    .background(primary.copy(alpha = if (colors.isDark) 0.22f else 0.10f))
                     .background(
                         Brush.verticalGradient(
                             0f to colors.dockIndicatorHighlight,
@@ -1220,7 +1254,7 @@ private fun LiquidGlassBottomNavBar(
                         width = 0.8.dp,
                         brush = Brush.verticalGradient(
                             0f to colors.dockIndicatorBorderTop,
-                            1f to primary.copy(alpha = 0.16f)
+                            1f to primary.copy(alpha = 0.12f)
                         ),
                         shape = pillShape
                     )
@@ -1243,17 +1277,17 @@ private fun LiquidGlassBottomNavBar(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Icon(
-                            painter = painterResource(tab.iconRes),
+                            painter = painterResource(if (selected) tab.selectedIconRes else tab.iconRes),
                             contentDescription = tab.title,
-                            tint = if (selected) primary else colors.textSecondary,
-                            modifier = Modifier.size(20.dp)
+                            tint = if (selected) primary else colors.textTertiary,
+                            modifier = Modifier.size(21.dp)
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = tab.title,
                             fontSize = AppFontSize.Micro,
-                            fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
-                            color = if (selected) primary else colors.textSecondary,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) primary else colors.textTertiary,
                             maxLines = 1,
                             lineHeight = AppFontSize.Caption
                         )

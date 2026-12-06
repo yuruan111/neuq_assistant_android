@@ -87,7 +87,7 @@ fun PrimaryButton(
     val colors = LocalAppColors.current
     val primary = MaterialTheme.colorScheme.primary
     val interactionSource = remember { MutableInteractionSource() }
-    val shape = RoundedCornerShape(AppRadius.Lg)
+    val shape = RoundedCornerShape(AppRadius.Full)
     val bgColor = if (enabled) primary else colors.surfaceSubtle
     val fgColor = if (enabled) colors.textOnAccent else colors.textTertiary
 
@@ -126,9 +126,9 @@ fun appSwitchColors(): androidx.compose.material3.SwitchColors {
     return androidx.compose.material3.SwitchDefaults.colors(
         checkedThumbColor = colors.textOnAccent,
         checkedTrackColor = primary,
-        uncheckedThumbColor = colors.textSecondary,
-        uncheckedTrackColor = colors.surfaceSubtle,
-        uncheckedBorderColor = colors.lineStrong
+        uncheckedThumbColor = colors.surfaceCard,
+        uncheckedTrackColor = colors.trackMuted,
+        uncheckedBorderColor = colors.hairline
     )
 }
 
@@ -270,7 +270,7 @@ fun Chip(
     val colors = LocalAppColors.current
     val primary = MaterialTheme.colorScheme.primary
     val interactionSource = remember { MutableInteractionSource() }
-    val shape = RoundedCornerShape(AppRadius.Lg)
+    val shape = RoundedCornerShape(AppRadius.Full)
 
     val targetBg = when {
         selected && variant == ChipVariant.Filled -> primary

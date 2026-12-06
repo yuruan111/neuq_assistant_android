@@ -5,4 +5,6 @@
     <exclude domain="sharedpref" path="neuq_secrets_fallback.xml" />
     <exclude domain="file" path="cloud_cache.txt" />
     <exclude domain="file" path="local_cache.txt" />
+    <exclude domain="file" path="academic_local.json" />
+    <exclude domain="file" path="academic_local.json.tmp" />
 </full-backup-content>

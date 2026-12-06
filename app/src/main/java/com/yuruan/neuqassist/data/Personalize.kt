@@ -29,16 +29,16 @@ object Personalize {
      * 正文仍为深色，不随主题变化。
      */
     val THEME_PRESETS = listOf(
-        ThemePresetItem("blue", "默认蓝", 0xFF007DFF),
+        ThemePresetItem("blue", "默认蓝", 0xFF0071E3),
         ThemePresetItem("orange", "活力橙", 0xFFE8732F),
         ThemePresetItem("green", "清新绿", 0xFF128A5E),
-        ThemePresetItem("purple", "典雅紫", 0xFF6F4BD8)
+        ThemePresetItem("purple", "典雅紫", 0xFF5E5CE6)
     )
 
     const val DEFAULT_THEME_KEY = "blue"
 
     /** 默认主题的强调色（未初始化时各处的兜底值） */
-    const val DEFAULT_THEME_ARGB = 0xFF007DFFL
+    const val DEFAULT_THEME_ARGB = 0xFF0071E3L
 
     /** 按预设键取强调色 ARGB（非法键回退默认蓝） */
     fun themeColor(presetKey: String): Long =
@@ -92,6 +92,10 @@ object Personalize {
     /** 校验卡片风格：仅 'solid' 保持经典实色，其余一律回退默认 'soft' */
     fun normalizeCardStyle(raw: String): String =
         if (raw == CARD_STYLE_SOLID) CARD_STYLE_SOLID else CARD_STYLE_SOFT
+
+    /** 壁纸沉浸模式仅在「经典实色」风格且启用背景时生效；切回柔和模式无损保留原壁纸配置 */
+    fun isWallpaperEffectivelyActive(cardStyle: String, bgEnabled: Boolean): Boolean =
+        normalizeCardStyle(cardStyle) == CARD_STYLE_SOLID && bgEnabled
 
     // ===== 课表显示：卡片圆角 =====
 
@@ -158,17 +162,20 @@ object Personalize {
 
     // ===== 既有外观默认值（与 hap 一致） =====
 
+    /** 默认开启自定义/内置背景图（false = 冷静灰白 #F5F5F7 底，可在个性化设置中手动开启） */
+    const val DEFAULT_BG_ENABLED = false
+
     /** 背景强度默认值：0-1，越大内容保护层越实（文字越清晰），背景越淡 */
-    const val DEFAULT_BG_DIM = 0.88f
+    const val DEFAULT_BG_DIM = 0.78f
 
     /** 背景强度合法区间（越界 / NaN 回退默认） */
     fun normalizeBgDim(raw: Float): Float =
         if (raw.isNaN() || raw < 0.6f || raw > 1f) DEFAULT_BG_DIM else raw
 
-    /** 课表网格线强度：'normal' 常规 / 'solid' 加重（非法值回退加重） */
-    const val DEFAULT_LINE_WEIGHT = "solid"
+    /** 课表网格线强度：'normal' 极淡发丝 / 'solid' 加重（非法值回退常规） */
+    const val DEFAULT_LINE_WEIGHT = "normal"
 
-    fun normalizeLineWeight(raw: String): String = if (raw == "normal") "normal" else "solid"
+    fun normalizeLineWeight(raw: String): String = if (raw == "solid") "solid" else "normal"
 
     // ===== 恢复默认 =====
 
@@ -197,7 +204,7 @@ object Personalize {
         store.volumeKeyWeekSwitch = DEFAULT_VOLUME_KEY_WEEK_SWITCH
         store.volumeKeyReverse = DEFAULT_VOLUME_KEY_REVERSE
         store.defaultLaunchTab = DEFAULT_LAUNCH_TAB
-        store.bgEnabled = true
+        store.bgEnabled = DEFAULT_BG_ENABLED
         store.bgImagePath = ""
         store.bgDim = DEFAULT_BG_DIM
         store.lineWeight = DEFAULT_LINE_WEIGHT
